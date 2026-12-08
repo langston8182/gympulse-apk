@@ -627,6 +627,7 @@ internal fun EditSetDialog(
     setNumber: Int,
     unit: WeightUnit,
     onDismiss: () -> Unit,
+    onReopen: () -> Unit,
     onSave: (Int?, Double?, Int?) -> Unit,
 ) {
     var reps by remember { mutableStateOf(set.actualRepetitions?.toString().orEmpty()) }
@@ -682,6 +683,11 @@ internal fun EditSetDialog(
                 },
             ) { Text("Enregistrer") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onReopen) { Text("Rouvrir la série") }
+                TextButton(onClick = onDismiss) { Text("Annuler") }
+            }
+        },
     )
 }

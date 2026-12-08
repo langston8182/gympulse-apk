@@ -142,6 +142,26 @@ object WorkoutEngine {
         return execution.updateExercise(exerciseIndex) { it.replaceSet(setIndex, updated) }
     }
 
+    /** Cancels a completed set (done by mistake): it becomes pending again, the rest ends and it becomes current. */
+    fun reopenSet(execution: WorkoutExecution, exerciseIndex: Int, setIndex: Int, now: Long): WorkoutExecution {
+        if (execution.status != WorkoutStatus.IN_PROGRESS && execution.status != WorkoutStatus.PAUSED) return execution
+        val exercise = execution.exercises.getOrNull(exerciseIndex) ?: return execution
+        val set = exercise.sets.getOrNull(setIndex)?.takeIf { it.isCompleted } ?: return execution
+        val reopened = set.copy(
+            actualRepetitions = null,
+            actualWeightKg = null,
+            actualDurationSeconds = null,
+            actualRestSeconds = null,
+            status = SetStatus.PENDING,
+            completedAt = null,
+        )
+        val withoutRest = endRest(execution, now)
+        val updated = withoutRest.updateExercise(exerciseIndex) { it.replaceSet(setIndex, reopened) }
+        return normalize(
+            updated.copy(currentExerciseIndex = exerciseIndex, currentSetIndex = setIndex, setTimer = null)
+        )
+    }
+
     /** Ends the rest (skip, acknowledgement or next effort) and records the real rest duration. */
     fun endRest(execution: WorkoutExecution, now: Long): WorkoutExecution {
         val rest = execution.rest ?: return execution

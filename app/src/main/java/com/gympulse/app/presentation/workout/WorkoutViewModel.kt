@@ -7,6 +7,7 @@ import com.gympulse.app.domain.model.ExecutedExercise
 import com.gympulse.app.domain.model.ExercisePerformance
 import com.gympulse.app.domain.model.UserPreferences
 import com.gympulse.app.domain.model.WeightUnit
+import com.gympulse.app.domain.model.TrainingGoal
 import com.gympulse.app.domain.model.WorkoutExecution
 import com.gympulse.app.domain.repository.PreferencesRepository
 import com.gympulse.app.domain.repository.ProgressRepository
@@ -43,6 +44,7 @@ private data class PreviousKey(
     val executionId: Long,
     val sessionId: Long?,
     val locationId: Long?,
+    val goal: TrainingGoal,
     val exercises: List<Pair<String, Long?>>,
 )
 
@@ -63,15 +65,16 @@ class WorkoutViewModel @Inject constructor(
     /** Last comparable performance of each exercise of the workout, keyed by exercise snapshot key. */
     val previous: StateFlow<Map<String, ExercisePerformance>> = manager.active
         .filterNotNull()
-        .map { execution -> PreviousKey(execution.id, execution.sessionId, execution.locationId, execution.exercises.map { it.key to it.exerciseId }) }
+        .map { execution -> PreviousKey(execution.id, execution.sessionId, execution.locationId, execution.trainingGoal, execution.exercises.map { it.key to it.exerciseId }) }
         .distinctUntilChanged()
-        .mapLatest { (executionId, sessionId, locationId, exercises) ->
+        .mapLatest { (executionId, sessionId, locationId, goal, exercises) ->
             exercises.mapNotNull { (key, exerciseId) ->
                 exerciseId?.let { id ->
                     progressRepository.lastPerformance(
                         id,
                         preferredSessionId = sessionId,
                         locationIds = setOfNotNull(locationId),
+                        goal = goal,
                         excludingExecutionId = executionId,
                     )?.let { key to it }
                 }
@@ -205,6 +208,9 @@ class WorkoutViewModel @Inject constructor(
         }
         return true
     }
+
+    /** Cancels a set completed by mistake and goes back to it. */
+    fun reopenSet(exerciseIndex: Int, setIndex: Int) = manager.reopenSet(exerciseIndex, setIndex)
 
     fun skipRest() = manager.skipRest()
     fun extendRest(seconds: Int) = manager.extendRest(seconds)

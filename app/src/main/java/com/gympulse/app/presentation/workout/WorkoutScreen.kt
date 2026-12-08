@@ -206,7 +206,8 @@ private fun WorkoutContent(
                             else -> BigActionButton(
                                 text = "Terminer la série",
                                 icon = Icons.Rounded.Check,
-                                enabled = !execution.isPaused && exercise?.status != ExerciseStatus.SKIPPED,
+                                enabled = !execution.isPaused && exercise?.status != ExerciseStatus.SKIPPED &&
+                                    execution.rest.let { it == null || it.isFinished(time.value) },
                                 onClick = { viewModel.completeSet() },
                             )
                         }
@@ -340,6 +341,10 @@ private fun WorkoutContent(
                 setNumber = setIndex + 1,
                 unit = unit,
                 onDismiss = { editSet = null },
+                onReopen = {
+                    viewModel.reopenSet(exerciseIndex, setIndex)
+                    editSet = null
+                },
                 onSave = { reps, weightKg, duration ->
                     viewModel.correctSet(exerciseIndex, setIndex, reps, weightKg, duration)
                     editSet = null

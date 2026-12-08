@@ -95,6 +95,9 @@ class ActiveWorkoutManager @Inject constructor(
     fun updateSet(exerciseIndex: Int, setIndex: Int, repetitions: Int?, weightKg: Double?, durationSeconds: Int?) =
         mutate { execution, _ -> WorkoutEngine.updateSet(execution, exerciseIndex, setIndex, repetitions, weightKg, durationSeconds) }
 
+    fun reopenSet(exerciseIndex: Int, setIndex: Int) =
+        mutate { execution, now -> WorkoutEngine.reopenSet(execution, exerciseIndex, setIndex, now) }
+
     fun skipRest() = mutate { execution, now -> WorkoutEngine.skipRest(execution, now) }
 
     fun extendRest(seconds: Int) = mutate { execution, now -> WorkoutEngine.extendRest(execution, seconds, now) }
