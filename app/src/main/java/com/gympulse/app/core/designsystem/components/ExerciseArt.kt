@@ -230,6 +230,11 @@ private object Arts {
             listOf(l(22, 60, 50, 60), l(50, 60, 74, 60, 68, 36)),
             bench(10, 66, 80, 66),
         ),
+        "leg_curl_seated" to art(
+            "legs", pt(36, 26),
+            listOf(l(38, 36, 38, 64), l(38, 64, 62, 66), l(62, 66, 60, 88), l(40, 44, 46, 56)),
+            bench(28, 30, 28, 66, legs = false), bench(34, 70, 66, 70), bench(70, 52, 70, 70, legs = false),
+        ),
         "hip_thrust" to art(
             "legs", pt(22, 44),
             listOf(l(30, 50, 56, 48), l(56, 48, 70, 48, 66, 86)),
@@ -279,6 +284,11 @@ private object Arts {
             "core", pt(44, 20),
             listOf(l(48, 28, 52, 56), l(52, 56, 46, 88), l(52, 56, 60, 88), l(48, 32, 40, 56)),
             db(40, 60, vertical = true),
+        ),
+        "side_bend_bench" to art(
+            "core", pt(24, 30),
+            listOf(l(34, 38, 56, 60), l(56, 60, 76, 70, 88, 82), l(36, 42, 44, 50)),
+            bench(40, 66, 90, 66), db(40, 48),
         ),
         "hanging_leg_raise" to art(
             "core", pt(44, 20),
