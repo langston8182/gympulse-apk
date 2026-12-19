@@ -1,5 +1,6 @@
 package com.gympulse.app.domain.stats
 
+import com.gympulse.app.domain.model.TrainingGoal
 import com.gympulse.app.domain.model.DashboardStats
 import com.gympulse.app.domain.model.ExercisePerformance
 import com.gympulse.app.domain.model.ExerciseProgress
@@ -188,8 +189,10 @@ object StatsCalculator {
             value?.let { SeriesPoint(performance.date, it) }
         }
 
-    fun exerciseProgress(exerciseId: Long, history: List<WorkoutExecution>): ExerciseProgress {
+    /** Progress of an exercise; a non-null [goal] keeps only the workouts done with that training goal. */
+    fun exerciseProgress(exerciseId: Long, history: List<WorkoutExecution>, goal: TrainingGoal? = null): ExerciseProgress {
         val performances = TrainingMath.performancesByExercise(history)[TrainingMath.exerciseKey(exerciseId, "")].orEmpty()
+            .filter { goal == null || it.goal == goal }
         val allSets = performances.flatMap { performance -> performance.sets.map { performance to it } }
         val repMaxes = repMaxTargets.mapNotNull { target ->
             allSets.filter { (_, set) -> (set.repetitions ?: 0) >= target && (set.weightKg ?: 0.0) > 0 }

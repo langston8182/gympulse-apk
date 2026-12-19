@@ -169,7 +169,7 @@ class SessionEditViewModel @Inject constructor(
             val locationIds = _state.value.form.locationIds
             val unit = _state.value.unit
             val blocks = exercises.map { exercise ->
-                val last = progressRepository.lastPerformance(exercise.id, preferredSessionId = original?.id, locationIds = locationIds)
+                val last = progressRepository.lastPerformance(exercise.id, preferredSessionId = original?.id, locationIds = locationIds, goal = goal)
                 val (count, reps, rest) = defaultsFor(goal, exercise.type)
                 val sets = List(count) { index ->
                     if (exercise.type == ExerciseType.DURATION) {

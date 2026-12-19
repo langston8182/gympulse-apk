@@ -45,6 +45,7 @@ data class ExercisePerformance(
     val totalRepetitions: Int,
     val bestDurationSeconds: Int?,
     val totalDurationSeconds: Int,
+    val goal: TrainingGoal = TrainingGoal.CUSTOM,
 )
 
 data class RepMax(val repetitions: Int, val weightKg: Double, val achievedAt: Long)

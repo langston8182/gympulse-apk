@@ -1,5 +1,6 @@
 package com.gympulse.app.domain.repository
 
+import com.gympulse.app.domain.model.TrainingGoal
 import com.gympulse.app.domain.model.DashboardStats
 import com.gympulse.app.domain.model.Exercise
 import com.gympulse.app.domain.model.ExercisePerformance
@@ -65,21 +66,25 @@ interface WorkoutRepository {
 
 interface ProgressRepository {
     fun observeDashboard(period: StatsPeriod): Flow<DashboardStats>
-    fun observeExerciseProgress(exerciseId: Long): Flow<ExerciseProgress>
+    fun observeExerciseProgress(exerciseId: Long, goal: TrainingGoal? = null): Flow<ExerciseProgress>
     /**
      * Last completed performance of each exercise, keyed by exercise id. A non-empty [locationIds]
      * restricts it to workouts done at those places, since the equipment differs from one place to another.
+     * Performances of the session [preferredSessionId] are preferred; the others are only used when
+     * they share the training [goal] (loads of a strength workout mean nothing for hypertrophy).
      */
-    fun observeLastPerformances(locationIds: Set<Long> = emptySet()): Flow<Map<Long, ExercisePerformance>>
+    fun observeLastPerformances(locationIds: Set<Long> = emptySet(), preferredSessionId: Long? = null, goal: TrainingGoal? = null): Flow<Map<Long, ExercisePerformance>>
     /**
      * Last completed performance of an exercise. When [preferredSessionId] is given, a performance
      * done within that same session template is preferred, as it is the most comparable one.
-     * A non-empty [locationIds] restricts the search to workouts done at those places.
+     * A non-empty [locationIds] restricts the search to workouts done at those places, and a non-null
+     * [goal] limits the performances taken outside that session to the same training goal.
      */
     suspend fun lastPerformance(
         exerciseId: Long,
         preferredSessionId: Long? = null,
         locationIds: Set<Long> = emptySet(),
+        goal: TrainingGoal? = null,
         excludingExecutionId: Long? = null,
     ): ExercisePerformance?
     suspend fun detectRecords(execution: WorkoutExecution): List<PersonalRecord>

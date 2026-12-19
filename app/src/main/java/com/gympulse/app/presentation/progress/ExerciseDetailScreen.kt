@@ -54,6 +54,8 @@ import com.gympulse.app.core.designsystem.components.StatTile
 import com.gympulse.app.core.designsystem.theme.GymPulseTheme
 import com.gympulse.app.core.util.Formatters
 import com.gympulse.app.core.util.label
+import com.gympulse.app.domain.model.TrainingGoal
+import androidx.compose.material3.FilterChip
 import com.gympulse.app.domain.model.ExerciseType
 import com.gympulse.app.domain.model.LoadMode
 import com.gympulse.app.domain.model.PeriodComparison
@@ -110,6 +112,9 @@ fun ExerciseDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item(key = "header") { Header(state, unit) }
+                if (state.goals.size > 1) {
+                    item(key = "goals") { GoalFilter(state, viewModel::setGoal) }
+                }
                 if (state.performances.isEmpty()) {
                     item(key = "empty") {
                         EmptyState(
@@ -152,6 +157,17 @@ fun ExerciseDetailScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Loads are only comparable within one training goal (e.g. 5 reps heavy vs 12 reps hypertrophy). */
+@Composable
+private fun GoalFilter(state: ExerciseDetailState, onSelect: (TrainingGoal?) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = state.selection.goal == null, onClick = { onSelect(null) }, label = { Text("Tous") })
+        state.goals.forEach { goal ->
+            FilterChip(selected = state.selection.goal == goal, onClick = { onSelect(goal) }, label = { Text(goal.label) })
         }
     }
 }

@@ -85,7 +85,11 @@ import com.gympulse.app.presentation.common.SetFormat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -113,9 +117,13 @@ class SessionDetailViewModel @Inject constructor(
 ) : ViewModel() {
     private val sessionId = savedStateHandle.toRoute<SessionDetailRoute>().sessionId
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     val state: StateFlow<SessionDetailState> = combine(
         sessionRepository.observeSession(sessionId),
-        progressRepository.observeLastPerformances().onStart { emit(emptyMap()) },
+        sessionRepository.observeSession(sessionId).map { it?.let { s -> s.compatibleLocationIds to s.trainingGoal } }.distinctUntilChanged()
+            .flatMapLatest { scope ->
+                progressRepository.observeLastPerformances(scope?.first.orEmpty(), sessionId, scope?.second).onStart { emit(emptyMap()) }
+            },
         workoutRepository.observeHistory().onStart { emit(emptyList()) },
         combine(programRepository.observePrograms(), locationRepository.observeLocations(), ::Pair),
         locationRepository.context,

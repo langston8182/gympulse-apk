@@ -81,6 +81,7 @@ object TrainingMath {
             totalRepetitions = sets.sumOf { it.actualRepetitions ?: 0 },
             bestDurationSeconds = sets.mapNotNull { it.actualDurationSeconds }.maxOrNull(),
             totalDurationSeconds = sets.sumOf { it.actualDurationSeconds ?: 0 },
+            goal = execution.trainingGoal,
         )
     }
 
