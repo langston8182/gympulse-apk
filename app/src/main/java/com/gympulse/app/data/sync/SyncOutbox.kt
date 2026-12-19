@@ -13,11 +13,13 @@ import androidx.work.workDataOf
 import com.gympulse.app.core.time.TimeProvider
 import com.gympulse.app.data.local.db.GymPulseDatabase
 import com.gympulse.app.data.local.entity.SyncOpEntity
+import com.gympulse.app.service.WorkoutNotifications
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -93,14 +95,32 @@ class WorkManagerSyncScheduler @Inject constructor(
 @InstallIn(SingletonComponent::class)
 interface SyncEntryPoint {
     fun syncEngine(): SyncEngine
+    fun notifications(): WorkoutNotifications
 }
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val engine = EntryPointAccessors.fromApplication(applicationContext, SyncEntryPoint::class.java).syncEngine()
-        return when (engine.sync(includeHistory = inputData.getBoolean(KEY_FULL, false))) {
+        val entryPoint = EntryPointAccessors.fromApplication(applicationContext, SyncEntryPoint::class.java)
+        val engine = entryPoint.syncEngine()
+        val outcome = engine.sync(includeHistory = inputData.getBoolean(KEY_FULL, false))
+        reportOutcome(engine, entryPoint.notifications())
+        return when (outcome) {
             SyncOutcome.SUCCESS, SyncOutcome.UNAUTHORIZED -> Result.success()
             SyncOutcome.RETRY -> Result.retry()
+        }
+    }
+
+    // Being offline is expected, so it stays silent; anything else leaves the data only on this phone.
+    private suspend fun reportOutcome(engine: SyncEngine, notifications: WorkoutNotifications) {
+        val error = engine.state.value.error
+        val pending = engine.pendingCount.first()
+        val failed = engine.failedCount.first()
+        when {
+            error == SyncError.UNAUTHORIZED -> notifications.showSyncFailure(unauthorized = true, pending = pending)
+            error == SyncError.OFFLINE -> Unit
+            error != null && pending > 0 -> notifications.showSyncFailure(unauthorized = false, pending = pending)
+            failed > 0 -> notifications.showSyncFailure(unauthorized = false, pending = failed)
+            else -> notifications.cancelSyncFailure()
         }
     }
 

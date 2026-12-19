@@ -110,6 +110,32 @@ class WorkoutNotifications @Inject constructor(
 
     fun cancelRestFinished() = manager.cancel(REST_FINISHED_ID)
 
+    fun showSyncFailure(unauthorized: Boolean, pending: Int) {
+        if (!canPost()) return
+        val title = if (unauthorized) "Connexion requise : données non sauvegardées" else "Synchronisation en échec"
+        val text = buildString {
+            if (pending > 0) append("$pending modification(s) ne sont que sur ce téléphone. ")
+            append(if (unauthorized) "Reconnecte-toi dans l'app pour les sauvegarder." else "Une nouvelle tentative aura lieu automatiquement.")
+        }
+        val open = PendingIntent.getActivity(
+            context, 1, Intent(context, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_stat_gympulse)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build()
+        notifySafely(SYNC_FAILURE_ID, notification)
+    }
+
+    fun cancelSyncFailure() = manager.cancel(SYNC_FAILURE_ID)
+
     fun updateOngoing(notification: android.app.Notification) = notifySafely(ONGOING_ID, notification)
 
     private fun notifySafely(id: Int, notification: android.app.Notification) {
@@ -159,5 +185,6 @@ class WorkoutNotifications @Inject constructor(
         const val CHANNEL_ALERTS = "workout_alerts"
         const val ONGOING_ID = 1001
         const val REST_FINISHED_ID = 1002
+        const val SYNC_FAILURE_ID = 1003
     }
 }
