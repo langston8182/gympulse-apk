@@ -84,7 +84,6 @@ object SessionRecommender {
         history: List<WorkoutExecution>,
         location: TrainingLocation?,
         exclude: Long?,
-        limit: Int = MAX_ALTERNATIVES,
     ): List<SessionSuggestion> {
         if (location == null) return emptyList()
         val lastPerformed = history.filter { it.sessionId != null }.groupBy { it.sessionId!! }.mapValues { (_, w) -> w.maxOf { it.startedAt } }
@@ -94,7 +93,6 @@ object SessionRecommender {
                 compareBy<SessionCompatibility> { it.session.sortOrder }
                     .thenBy { it.compatibility.rank }
             )
-            .take(limit)
             .map {
                 SessionSuggestion(
                     session = it.session,
@@ -104,8 +102,6 @@ object SessionRecommender {
                 )
             }
     }
-
-    const val MAX_ALTERNATIVES = 4
 
     /**
      * Picks the session to propose today:
