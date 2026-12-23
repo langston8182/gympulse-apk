@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import com.gympulse.app.core.designsystem.components.EvoCard
@@ -59,27 +59,44 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val CELL = 13.dp
+private val CELL = 14.dp
 private val GAP = 3.dp
+private val MONTH_PAD = 5.dp
+private val MONTH_GAP = 8.dp
+private val LABEL_HEIGHT = 26.dp
 private val dayFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRENCH)
 private val monthFormatter = DateTimeFormatter.ofPattern("MMM", Locale.FRENCH)
 
+private fun monthLabel(block: ActivityCalendar.MonthBlock, first: Boolean): String {
+    val name = monthFormatter.format(block.month.atDay(1)).trimEnd('.').replaceFirstChar { it.titlecase(Locale.FRENCH) }
+    // The year is given where it changes, so that "Jan" is never ambiguous.
+    return if (block.month.monthValue == 1 || first) "$name ${block.month.year % 100}" else name
+}
+
 /**
- * Twelve months of training, one square per day: the more workouts, the warmer. The grid opens on the current
- * week; touching a day tells what happened that day.
+ * Twelve months of training, one panel per month and one square per day: the more workouts, the warmer. Month
+ * names stay pinned at the left of their panel while it scrolls. The grid opens on the current month; touching a
+ * day tells what happened that day.
  */
 @Composable
 fun ActivityHeatmap(calendar: ActivityCalendar, modifier: Modifier = Modifier) {
     val extended = GymPulseTheme.extendedColors
-    val empty = MaterialTheme.colorScheme.surfaceContainerHighest
-    val today = MaterialTheme.colorScheme.onSurface
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val empty = onSurface.copy(alpha = 0.09f)
+    val panel = onSurface.copy(alpha = 0.045f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val currentColor = MaterialTheme.colorScheme.primary
     val measurer = rememberTextMeasurer()
-    val labelStyle = MaterialTheme.typography.labelSmall.copy(color = labelColor)
+    val labelStyle = MaterialTheme.typography.labelLarge
     val scroll = rememberScrollState()
-    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     var selected by remember(calendar) { mutableStateOf<LocalDate?>(null) }
-    val weeks = calendar.weeks.size
+    val blocks = calendar.months
+    val currentMonth = java.time.YearMonth.from(calendar.today)
+
+    val step = CELL + GAP
+    val blockWidths = blocks.map { step * it.columns.size + MONTH_PAD * 2 }
+    val totalWidth = blockWidths.fold(0.dp) { acc, width -> acc + width } + MONTH_GAP * (blocks.size - 1).coerceAtLeast(0)
+    LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
 
     EvoCard(
         modifier = modifier,
@@ -98,66 +115,69 @@ fun ActivityHeatmap(calendar: ActivityCalendar, modifier: Modifier = Modifier) {
                     "plus longue série de ${calendar.longestStreakWeeks} semaines"
             },
         ) {
-            // Day initials stay visible while the weeks scroll.
-            Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(GAP)) {
-                listOf("L", "", "M", "", "V", "", "D").forEach {
+            // Day initials stay visible while the months scroll.
+            Column(Modifier.padding(top = LABEL_HEIGHT + MONTH_PAD), verticalArrangement = Arrangement.spacedBy(GAP)) {
+                listOf("L", "M", "M", "J", "V", "S", "D").forEach {
                     Box(Modifier.size(width = 14.dp, height = CELL), contentAlignment = Alignment.CenterStart) {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = labelColor)
                     }
                 }
             }
-            val fade = MaterialTheme.colorScheme.surfaceContainer
-            // Weeks scrolled out on the left fade away instead of being cut sharply (and month labels with them).
-            Box(
-                Modifier
-                    .weight(1f)
-                    .drawWithContent {
-                        drawContent()
-                        if (scroll.value > 0) {
-                            drawRect(Brush.horizontalGradient(listOf(fade, fade.copy(alpha = 0f)), endX = 28.dp.toPx()), size = Size(28.dp.toPx(), size.height))
-                        }
-                    }
-                    .horizontalScroll(scroll),
-            ) {
+            Box(Modifier.weight(1f).horizontalScroll(scroll)) {
                 Canvas(
                     Modifier
-                        .width((CELL + GAP) * weeks)
-                        .height(18.dp + (CELL + GAP) * 7)
+                        .width(totalWidth)
+                        .height(LABEL_HEIGHT + MONTH_PAD * 2 + step * 7)
                         .pointerInput(calendar) {
                             detectTapGestures { offset ->
-                                val step = (CELL + GAP).toPx()
-                                val week = (offset.x / step).toInt()
-                                val day = ((offset.y - 18.dp.toPx()) / step).toInt()
-                                if (week in 0 until weeks && day in 0..6 && calendar.weeks[week][day] != null) {
-                                    selected = calendar.dateAt(week, day)
+                                var x = 0f
+                                blocks.forEachIndexed { index, block ->
+                                    val width = blockWidths[index].toPx()
+                                    if (offset.x in x..(x + width)) {
+                                        val column = ((offset.x - x - MONTH_PAD.toPx()) / step.toPx()).toInt()
+                                        val row = ((offset.y - LABEL_HEIGHT.toPx() - MONTH_PAD.toPx()) / step.toPx()).toInt()
+                                        if (column in block.columns.indices && row in 0..6 && block.columns[column][row] != null) {
+                                            selected = block.dateAt(column, row)
+                                        }
+                                    }
+                                    x += width + MONTH_GAP.toPx()
                                 }
                             }
                         },
                 ) {
-                    val step = (CELL + GAP).toPx()
                     val cell = CELL.toPx()
-                    val top = 18.dp.toPx()
-                    calendar.weeks.forEachIndexed { week, days ->
-                        val monday = calendar.dateAt(week, 0)
-                        // Labels mark where a month starts; the first column has no room for one.
-                        // Skipped when the label would start in the scrolled-out part ("…ût").
-                        if (week > 0 && monday.month != calendar.dateAt(week - 1, 0).month && week * step >= scroll.value) {
-                            drawText(measurer, monthFormatter.format(monday).trimEnd('.'), Offset(week * step, 0f), labelStyle)
-                        }
-                        days.forEachIndexed { day, count ->
-                            if (count == null) return@forEachIndexed
-                            val origin = Offset(week * step, top + day * step)
-                            val date = calendar.dateAt(week, day)
-                            val brush = when {
-                                count >= 2 -> Brush.linearGradient(extended.heat, start = origin, end = origin + Offset(cell, cell))
-                                count == 1 -> Brush.linearGradient(listOf(extended.heat.first().copy(alpha = 0.6f), extended.heat[1].copy(alpha = 0.6f)))
-                                else -> Brush.linearGradient(listOf(empty, empty))
+                    val stride = step.toPx()
+                    val pad = MONTH_PAD.toPx()
+                    val top = LABEL_HEIGHT.toPx()
+                    var x = 0f
+                    blocks.forEachIndexed { index, block ->
+                        val width = blockWidths[index].toPx()
+                        drawRoundRect(panel, Offset(x, top), Size(width, size.height - top), CornerRadius(10.dp.toPx()))
+                        // The name is pinned to the visible left edge of its panel while that panel scrolls by.
+                        val current = block.month == currentMonth
+                        val label = measurer.measure(
+                            monthLabel(block, index == 0),
+                            labelStyle.copy(color = if (current) currentColor else labelColor, fontWeight = FontWeight.Bold),
+                        )
+                        val labelX = scroll.value.toFloat().coerceIn(x, (x + width - label.size.width).coerceAtLeast(x)) + if (x + pad < scroll.value) 0f else pad
+                        drawText(label, topLeft = Offset(labelX.coerceAtMost(x + width - label.size.width), 2.dp.toPx()))
+                        block.columns.forEachIndexed { column, days ->
+                            days.forEachIndexed { row, count ->
+                                if (count == null) return@forEachIndexed
+                                val origin = Offset(x + pad + column * stride, top + pad + row * stride)
+                                val date = block.dateAt(column, row)
+                                val brush = when {
+                                    count >= 2 -> Brush.linearGradient(extended.heat, start = origin, end = origin + Offset(cell, cell))
+                                    count == 1 -> Brush.linearGradient(listOf(extended.heat.first().copy(alpha = 0.6f), extended.heat[1].copy(alpha = 0.6f)))
+                                    else -> Brush.linearGradient(listOf(empty, empty))
+                                }
+                                drawRoundRect(brush, origin, Size(cell, cell), CornerRadius(3.5.dp.toPx()))
+                                if (date == calendar.today || date == selected) {
+                                    drawRoundRect(onSurface, origin, Size(cell, cell), CornerRadius(3.5.dp.toPx()), style = Stroke(1.5.dp.toPx()))
+                                }
                             }
-                            drawRoundRect(brush, origin, Size(cell, cell), CornerRadius(3.dp.toPx()))
-                            if (date == calendar.today || date == selected) {
-                                drawRoundRect(today, origin, Size(cell, cell), CornerRadius(3.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                            }
                         }
+                        x += width + MONTH_GAP.toPx()
                     }
                 }
             }
@@ -166,8 +186,9 @@ fun ActivityHeatmap(calendar: ActivityCalendar, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val day = selected
             if (day != null) {
-                val week = ((day.toEpochDay() - calendar.firstDay.toEpochDay()) / 7).toInt()
-                val count = calendar.weeks.getOrNull(week)?.getOrNull(day.dayOfWeek.value - 1) ?: 0
+                val block = blocks.firstOrNull { it.month == java.time.YearMonth.from(day) }
+                val count = block?.columns?.getOrNull((day.dayOfMonth - 1 + block.month.atDay(1).dayOfWeek.value - 1) / 7)
+                    ?.getOrNull(day.dayOfWeek.value - 1) ?: 0
                 Text(
                     dayFormatter.format(day).replaceFirstChar { it.titlecase(Locale.FRENCH) } + " · " +
                         if (count == 0) "repos" else "$count séance(s)",

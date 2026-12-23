@@ -78,5 +78,33 @@ class MotivationTest {
         assertEquals(3, calendar.longestStreakWeeks)
     }
 
+    @Test
+    fun activityCalendarGroupsDaysIntoMonthBlocks() {
+        val zone = ZoneId.of("Europe/Paris")
+        fun at(date: LocalDate) = LocalDateTime.of(date, java.time.LocalTime.of(18, 0)).atZone(zone).toInstant().toEpochMilli()
+        val today = LocalDate.of(2026, 12, 23)
+        val calendar = ActivityCalendar.build(listOf(today, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 11, 30), LocalDate.of(2025, 12, 31)).map(::at), at(today), zone)
+
+        assertEquals(12, calendar.months.size)
+        assertEquals(java.time.YearMonth.of(2026, 1), calendar.months.first().month)
+        assertEquals(java.time.YearMonth.of(2026, 12), calendar.months.last().month)
+        // The year before is outside the 12 months shown.
+        assertEquals(3, calendar.activeDays)
+
+        val december = calendar.months.last()
+        // 1 December 2026 is a Tuesday: the first column starts at row 1, and the 23rd is a Wednesday.
+        assertNull(december.columns[0][0])
+        assertEquals(1, december.columns[0][1])
+        assertEquals(LocalDate.of(2026, 12, 1), december.dateAt(0, 1))
+        assertEquals(1, december.columns[3][2])
+        // Days after today and days of other months are empty.
+        assertNull(december.columns[3][3])
+        assertEquals(0, december.columns.flatten().filterNotNull().count { it > 0 } - 2)
+        // 31 days of December starting on a Tuesday span 5 columns.
+        assertEquals(5, december.columns.size)
+        // November's last day (Monday 30th) lives in November, not December.
+        assertEquals(1, calendar.months[10].columns.last()[0])
+    }
+
     private val DayOfWeekMonday = java.time.DayOfWeek.MONDAY
 }

@@ -130,6 +130,14 @@ class WorkoutViewModel @Inject constructor(
     /** Inputs to put back once an undone set is reopened. */
     private var pendingRestore: SetDraft? = null
 
+    /** True once the user typed something for the current set: the proposal then no longer changes by itself. */
+    private var draftEdited = false
+
+    private fun edit(transform: (SetDraft) -> SetDraft) {
+        draftEdited = true
+        _draft.value = transform(_draft.value)
+    }
+
     init {
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(manager.active.filterNotNull(), historyByExercise.filterNotNull()) { execution, history ->
@@ -153,12 +161,13 @@ class WorkoutViewModel @Inject constructor(
     fun ensureServiceRunning() = serviceController.ensureRunning()
 
     /** Resets the inputs when the current set changes, prefilling targets or the last loads. */
-    private fun syncDraft(execution: WorkoutExecution?, previous: Map<String, ExercisePerformance>, force: Boolean = false) {
+private fun syncDraft(execution: WorkoutExecution?, previous: Map<String, ExercisePerformance>, force: Boolean = false) {
         val exercise = execution?.currentExercise ?: return
         val set = execution.currentSet ?: return
         pendingRestore?.let { restore ->
             if (restore.exerciseKey == exercise.key && restore.setIndex == execution.currentSetIndex && !set.isCompleted) {
                 _draft.value = restore
+                draftEdited = true
                 pendingRestore = null
                 return
             }
@@ -166,16 +175,24 @@ class WorkoutViewModel @Inject constructor(
         val current = _draft.value
         val samePosition = current.exerciseKey == exercise.key && current.setIndex == execution.currentSetIndex
         if (samePosition && !force) {
-            if (current.weightKg == null && !set.isCompleted) {
-                suggestedWeight(exercise, execution.currentSetIndex, previous)?.let { _draft.value = current.copy(weightKg = it) }
+            // The history can arrive after the draft was first filled (from the targets of the session): while
+            // nothing was typed, the proposal follows it, so that the loads of the last workout win.
+            if (!set.isCompleted && !draftEdited) {
+                val fresh = newDraft(exercise, execution.currentSetIndex, set, previous)
+                if (fresh != current) _draft.value = fresh
             }
             return
         }
+        draftEdited = false
+        _draft.value = newDraft(exercise, execution.currentSetIndex, set, previous)
+    }
+
+    private fun newDraft(exercise: ExecutedExercise, setIndex: Int, set: com.gympulse.app.domain.model.ExecutedSet, previous: Map<String, ExercisePerformance>): SetDraft {
         val last = previous[exercise.key]
-        _draft.value = if (set.isCompleted) {
+        return if (set.isCompleted) {
             SetDraft(
                 exerciseKey = exercise.key,
-                setIndex = execution.currentSetIndex,
+                setIndex = setIndex,
                 repetitions = set.actualRepetitions ?: 0,
                 weightKg = set.actualWeightKg,
                 durationSeconds = set.actualDurationSeconds ?: 0,
@@ -183,20 +200,20 @@ class WorkoutViewModel @Inject constructor(
         } else {
             SetDraft(
                 exerciseKey = exercise.key,
-                setIndex = execution.currentSetIndex,
+                setIndex = setIndex,
                 repetitions = set.targetRepetitions
-                    ?: last?.sets?.getOrNull(execution.currentSetIndex)?.repetitions
+                    ?: last?.sets?.getOrNull(setIndex)?.repetitions
                     ?: last?.sets?.lastOrNull()?.repetitions
                     ?: 10,
-                weightKg = suggestedWeight(exercise, execution.currentSetIndex, previous),
+                weightKg = suggestedWeight(exercise, setIndex, previous),
                 durationSeconds = set.targetDurationSeconds ?: last?.bestDurationSeconds ?: 30,
             )
         }
     }
 
     /**
-     * Load proposed for a set: its target, else the load of the same set last time, else the load
-     * just used in this workout for the same exercise.
+     * Load proposed for a set: the load of the same set last time (the user's real progression), else the
+     * target of the session, else the load just used in this workout for the same exercise.
      */
     private fun suggestedWeight(exercise: ExecutedExercise, setIndex: Int, previous: Map<String, ExercisePerformance>): Double? {
         val set = exercise.sets.getOrNull(setIndex) ?: return null
@@ -230,9 +247,9 @@ class WorkoutViewModel @Inject constructor(
         }
     }
 
-    fun adjustRepetitions(delta: Int) = _draft.value.let { _draft.value = it.copy(repetitions = max(0, it.repetitions + delta)) }
+    fun adjustRepetitions(delta: Int) = edit { it.copy(repetitions = max(0, it.repetitions + delta)) }
 
-    fun setRepetitions(value: Int) = _draft.value.let { _draft.value = it.copy(repetitions = value.coerceIn(0, 999)) }
+    fun setRepetitions(value: Int) = edit { it.copy(repetitions = value.coerceIn(0, 999)) }
 
     fun adjustWeight(direction: Int, unit: WeightUnit) {
         val draft = _draft.value
@@ -240,16 +257,16 @@ class WorkoutViewModel @Inject constructor(
         val step = weightStep(exercise, unit)
         val display = unit.fromKg(draft.weightKg ?: 0.0)
         val snapped = ((display / step).roundToInt() + direction) * step
-        _draft.value = draft.copy(weightKg = unit.toKg(snapped.coerceAtLeast(0.0)))
+        edit { it.copy(weightKg = unit.toKg(snapped.coerceAtLeast(0.0))) }
     }
 
     fun setWeight(valueInUnit: Double?, unit: WeightUnit) {
-        _draft.value = _draft.value.copy(weightKg = valueInUnit?.takeIf { it >= 0 }?.let { unit.toKg(it) })
+        edit { it.copy(weightKg = valueInUnit?.takeIf { value -> value >= 0 }?.let { value -> unit.toKg(value) }) }
     }
 
-    fun adjustDuration(deltaSeconds: Int) = _draft.value.let { _draft.value = it.copy(durationSeconds = max(0, it.durationSeconds + deltaSeconds)) }
+    fun adjustDuration(deltaSeconds: Int) = edit { it.copy(durationSeconds = max(0, it.durationSeconds + deltaSeconds)) }
 
-    fun setDuration(seconds: Int) = _draft.value.let { _draft.value = it.copy(durationSeconds = seconds.coerceIn(0, 3600)) }
+    fun setDuration(seconds: Int) = edit { it.copy(durationSeconds = seconds.coerceIn(0, 3600)) }
 
     /** Records the current set. Ignores accidental double taps. */
     fun completeSet(): Boolean {
@@ -304,7 +321,7 @@ class WorkoutViewModel @Inject constructor(
     }
 
     fun applyWeightKg(weightKg: Double) {
-        _draft.value = _draft.value.copy(weightKg = weightKg)
+        edit { it.copy(weightKg = weightKg) }
     }
 
     fun dismissUndo() {
