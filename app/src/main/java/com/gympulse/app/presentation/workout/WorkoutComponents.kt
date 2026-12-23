@@ -1,6 +1,20 @@
 package com.gympulse.app.presentation.workout
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.stateDescription
+import com.gympulse.app.core.designsystem.theme.Motion
+import com.gympulse.app.domain.workout.ActiveWorkoutManager
 import androidx.compose.animation.scaleIn
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material3.HorizontalDivider
@@ -121,6 +135,9 @@ internal fun RestPanel(
     nextLabel: String,
     onSkip: () -> Unit,
     onExtend: (Int) -> Unit,
+    breathing: Boolean = false,
+    onToggleBreathing: (() -> Unit)? = null,
+    volumeKeysHint: Boolean = false,
 ) {
     val extended = GymPulseTheme.extendedColors
     val restColor = extended.rest
@@ -135,6 +152,7 @@ internal fun RestPanel(
         contentPadding = PaddingValues(20.dp),
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             AnimatedContent(ready, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.9f)) togetherWith fadeOut() }, label = "rest-state") { isReady ->
                 if (isReady) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -147,24 +165,48 @@ internal fun RestPanel(
                 } else {
                     val remaining = rest.remainingMs(time.value)
                     val total = (rest.totalSeconds * 1000L).coerceAtLeast(1)
+                    // The last ten seconds turn warm: the effort is coming.
+                    val endingSoon = remaining <= ActiveWorkoutManager.REST_WARNING_MS && !rest.isPaused
+                    val countdownColor by animateColorAsState(
+                        if (endingSoon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        label = "rest-countdown",
+                    )
                     ProgressRing(
                         progress = remaining.toFloat() / total,
                         size = 228.dp,
                         strokeWidth = 14.dp,
-                        gradient = extended.glacier,
+                        gradient = if (endingSoon) extended.heat else extended.glacier,
                         animate = false,
                         modifier = Modifier.semantics { contentDescription = "Repos, ${Formatters.countdown(remaining)} restantes" },
                     ) {
+                        if (breathing && !rest.isPaused) BreathingGuide(restColor)
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Eyebrow("Repos", color = restColor)
+                            if (breathing && !rest.isPaused) BreathingLabel(restColor) else Eyebrow("Repos", color = restColor)
                             Text(
                                 Formatters.countdown(remaining),
                                 style = MaterialTheme.typography.displayLarge.merge(TabularNumbers),
+                                color = countdownColor,
                             )
                             if (rest.isPaused) Text("En pause", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
+            }
+            if (onToggleBreathing != null && !ready) {
+                IconToggleButton(
+                    checked = breathing,
+                    onCheckedChange = { onToggleBreathing() },
+                    modifier = Modifier.align(Alignment.TopEnd).semantics {
+                        contentDescription = "Respiration guidée"
+                        stateDescription = if (breathing) "Activée" else "Désactivée"
+                    },
+                    colors = IconButtonDefaults.iconToggleButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        checkedContainerColor = restColor.copy(alpha = 0.2f),
+                        checkedContentColor = restColor,
+                    ),
+                ) { Icon(Icons.Rounded.Air, null) }
+            }
             }
             Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -193,6 +235,14 @@ internal fun RestPanel(
                     Text(if (ready) "C'est parti" else "Passer", maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleMedium)
                 }
             }
+            if (volumeKeysHint && !ready) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Boutons volume + / − : ±15 s",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
@@ -213,6 +263,42 @@ internal fun RestPanel(
                 }
             }
         }
+    }
+}
+
+/** Halo that swells for 5 s (inhale) and shrinks for 5 s (exhale): six slow breaths per minute. */
+@Composable
+private fun BreathingGuide(color: Color) {
+    val reduce = GymPulseTheme.reduceMotion
+    val transition = rememberInfiniteTransition(label = "breathing")
+    val level by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(Motion.BREATH_MS / 2, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "breath-level",
+    )
+    val shown = if (reduce) 0.6f else level
+    Box(
+        Modifier
+            .size(196.dp)
+            .drawBehind {
+                drawCircle(color.copy(alpha = 0.10f + 0.12f * shown), radius = size.minDimension / 2 * (0.55f + 0.45f * shown))
+            },
+    )
+}
+
+@Composable
+private fun BreathingLabel(color: Color) {
+    val transition = rememberInfiniteTransition(label = "breathing-label")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(Motion.BREATH_MS, easing = LinearEasing), RepeatMode.Restart),
+        label = "breath-phase",
+    )
+    val inhale = phase < 0.5f
+    AnimatedContent(inhale, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "breath-word") { isInhale ->
+        Eyebrow(if (isInhale) "Inspirez" else "Expirez", color = color)
     }
 }
 

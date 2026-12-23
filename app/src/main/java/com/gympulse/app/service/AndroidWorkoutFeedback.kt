@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Rest-end alert: vibration and sound according to the preferences, notification when in background. */
+/** Rest alerts: a light warning before the end, then vibration and sound at the end, notification when in background. */
 @Singleton
 class AndroidWorkoutFeedback @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -46,15 +46,31 @@ class AndroidWorkoutFeedback @Inject constructor(
         if (!inForeground) notifications.showRestFinished(execution, prefs.weightUnit)
     }
 
-    private fun vibrate() {
+    /** Two light taps, clearly different from the end-of-rest pattern: "get ready" without looking at the screen. */
+    override fun onRestEndingSoon(execution: WorkoutExecution) {
+        if (!preferences.value.vibrationEnabled) return
+        val vibrator = vibrator() ?: return
+        val timings = longArrayOf(0, 45, 110, 45)
+        val effect = if (vibrator.hasAmplitudeControl()) {
+            VibrationEffect.createWaveform(timings, intArrayOf(0, 110, 0, 110), -1)
+        } else {
+            VibrationEffect.createWaveform(timings, -1)
+        }
+        vibrator.vibrate(effect)
+    }
+
+    private fun vibrator(): Vibrator? {
         val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             context.getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else {
             @Suppress("DEPRECATION")
             context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
         }
-        if (vibrator?.hasVibrator() != true) return
-        vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 220, 120, 360), -1))
+        return vibrator?.takeIf { it.hasVibrator() }
+    }
+
+    private fun vibrate() {
+        vibrator()?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 220, 120, 360), -1))
     }
 
     private fun beep() {

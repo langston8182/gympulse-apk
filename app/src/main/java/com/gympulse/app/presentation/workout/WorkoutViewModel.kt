@@ -40,6 +40,15 @@ data class SetDraft(
     val durationSeconds: Int = 0,
 )
 
+/** The set just recorded, offered for a few seconds with an "Undo" button. */
+data class CompletedSetUndo(
+    val exerciseIndex: Int,
+    val setIndex: Int,
+    val exerciseName: String,
+    val timed: Boolean,
+    val draft: SetDraft,
+)
+
 private data class PreviousKey(
     val executionId: Long,
     val sessionId: Long?,
@@ -52,7 +61,7 @@ private data class PreviousKey(
 class WorkoutViewModel @Inject constructor(
     private val manager: ActiveWorkoutManager,
     private val progressRepository: ProgressRepository,
-    preferencesRepository: PreferencesRepository,
+    private val preferencesRepository: PreferencesRepository,
     private val serviceController: WorkoutServiceController,
 ) : ViewModel() {
 
@@ -92,6 +101,12 @@ class WorkoutViewModel @Inject constructor(
 
     private var lastCompletionAt = 0L
 
+    private val _lastCompleted = MutableStateFlow<CompletedSetUndo?>(null)
+    val lastCompleted: StateFlow<CompletedSetUndo?> = _lastCompleted.asStateFlow()
+
+    /** Inputs to put back once an undone set is reopened. */
+    private var pendingRestore: SetDraft? = null
+
     init {
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(manager.active, previous) { execution, previous -> execution to previous }
@@ -107,6 +122,13 @@ class WorkoutViewModel @Inject constructor(
     private fun syncDraft(execution: WorkoutExecution?, previous: Map<String, ExercisePerformance>, force: Boolean = false) {
         val exercise = execution?.currentExercise ?: return
         val set = execution.currentSet ?: return
+        pendingRestore?.let { restore ->
+            if (restore.exerciseKey == exercise.key && restore.setIndex == execution.currentSetIndex && !set.isCompleted) {
+                _draft.value = restore
+                pendingRestore = null
+                return
+            }
+        }
         val current = _draft.value
         val samePosition = current.exerciseKey == exercise.key && current.setIndex == execution.currentSetIndex
         if (samePosition && !force) {
@@ -199,6 +221,13 @@ class WorkoutViewModel @Inject constructor(
         val exercise = execution.currentExercise ?: return false
         lastCompletionAt = now
         val draft = _draft.value
+        _lastCompleted.value = CompletedSetUndo(
+            exerciseIndex = execution.currentExerciseIndex,
+            setIndex = execution.currentSetIndex,
+            exerciseName = exercise.name,
+            timed = exercise.isTimed,
+            draft = draft.copy(exerciseKey = exercise.key, setIndex = execution.currentSetIndex),
+        )
         if (exercise.isTimed) {
             val timer = execution.setTimer
             val measured = timer?.let { (it.elapsedMs(now) / 1000).toInt() }?.takeIf { it > 0 }
@@ -207,6 +236,22 @@ class WorkoutViewModel @Inject constructor(
             manager.completeSet(draft.repetitions, draft.weightKg?.takeIf { it > 0 }, null)
         }
         return true
+    }
+
+    /** Reopens the set just recorded, with the values that had been entered, and drops its rest. */
+    fun undoLastSet() {
+        val undo = _lastCompleted.value ?: return
+        _lastCompleted.value = null
+        pendingRestore = undo.draft
+        manager.reopenSet(undo.exerciseIndex, undo.setIndex)
+    }
+
+    fun dismissUndo() {
+        _lastCompleted.value = null
+    }
+
+    fun setGuidedBreathing(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setGuidedBreathing(enabled) }
     }
 
     /** Cancels a set completed by mistake and goes back to it. */

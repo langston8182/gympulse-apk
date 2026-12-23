@@ -62,6 +62,8 @@ internal class FakePreferences : PreferencesRepository {
     override suspend fun setWeeklyGoal(goal: Int) { state.value = state.value.copy(weeklyGoal = goal) }
     override suspend fun setAutoDetectLocation(enabled: Boolean) { state.value = state.value.copy(autoDetectLocation = enabled) }
     override suspend fun setManualLocationId(id: Long?) { state.value = state.value.copy(manualLocationId = id) }
+    override suspend fun setVolumeKeysControlRest(enabled: Boolean) { state.value = state.value.copy(volumeKeysControlRest = enabled) }
+    override suspend fun setGuidedBreathing(enabled: Boolean) { state.value = state.value.copy(guidedBreathing = enabled) }
     override suspend fun applyFromServer(preferences: UserPreferences) { state.value = preferences }
 }
 

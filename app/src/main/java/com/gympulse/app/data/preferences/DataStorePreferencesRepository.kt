@@ -46,6 +46,8 @@ class DataStorePreferencesRepository @Inject constructor(
         val weeklyGoal = intPreferencesKey("weekly_goal")
         val autoDetect = booleanPreferencesKey("auto_detect_location")
         val manualLocation = longPreferencesKey("manual_location_id")
+        val volumeKeys = booleanPreferencesKey("volume_keys_control_rest")
+        val guidedBreathing = booleanPreferencesKey("guided_breathing")
     }
 
     override val preferences: Flow<UserPreferences> = context.dataStore.data
@@ -65,6 +67,8 @@ class DataStorePreferencesRepository @Inject constructor(
                 weeklyGoal = prefs[Keys.weeklyGoal] ?: defaults.weeklyGoal,
                 autoDetectLocation = prefs[Keys.autoDetect] ?: defaults.autoDetectLocation,
                 manualLocationId = prefs[Keys.manualLocation],
+                volumeKeysControlRest = prefs[Keys.volumeKeys] ?: defaults.volumeKeysControlRest,
+                guidedBreathing = prefs[Keys.guidedBreathing] ?: defaults.guidedBreathing,
             )
         }
         .distinctUntilChanged()
@@ -86,6 +90,14 @@ class DataStorePreferencesRepository @Inject constructor(
             if (id == null) prefs.remove(Keys.manualLocation) else prefs[Keys.manualLocation] = id
         }
         queueUpload()
+    }
+
+    override suspend fun setVolumeKeysControlRest(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.volumeKeys] = enabled }
+    }
+
+    override suspend fun setGuidedBreathing(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.guidedBreathing] = enabled }
     }
 
     override suspend fun applyFromServer(preferences: UserPreferences) {

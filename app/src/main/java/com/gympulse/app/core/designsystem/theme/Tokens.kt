@@ -49,7 +49,7 @@ object Motion {
     const val LONG = 520
 
     /** One breath in and out at six breaths per minute, the pace used to calm down during rests. */
-    const val BREATH_MS = 5_000
+    const val BREATH_MS = 10_000
 }
 
 /**

@@ -93,6 +93,47 @@ class ComponentsUiTest {
     }
 
     @Test
+    fun undoBarDescribesTheRecordedSetAndUndoes() {
+        var undone = 0
+        val undo = com.gympulse.app.presentation.workout.CompletedSetUndo(
+            exerciseIndex = 0,
+            setIndex = 1,
+            exerciseName = "Squat barre",
+            timed = false,
+            draft = com.gympulse.app.presentation.workout.SetDraft(repetitions = 5, weightKg = 100.0),
+        )
+        compose.setContent {
+            GymPulseTheme { com.gympulse.app.presentation.workout.UndoSetBar(undo, WeightUnit.KG, onUndo = { undone++ }) }
+        }
+        compose.onNodeWithText("Série 2 validée · 5 × 100 kg").assertIsDisplayed()
+        compose.onNodeWithText("Annuler").performClick()
+        assertEquals(1, undone)
+    }
+
+    @Test
+    fun restPanelShowsBreathingGuideWhenEnabled() {
+        val rest = RestTimer(startedAt = 0, endsAt = 90_000, totalSeconds = 90, exerciseKey = "k", setIndex = 0)
+        var toggled = 0
+        compose.setContent {
+            GymPulseTheme {
+                RestPanel(
+                    rest = rest,
+                    time = mutableLongStateOf(0L),
+                    justFinished = false,
+                    nextLabel = "Suite",
+                    onSkip = {},
+                    onExtend = {},
+                    breathing = true,
+                    onToggleBreathing = { toggled++ },
+                )
+            }
+        }
+        compose.onNodeWithText("INSPIREZ").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Respiration guidée").performClick()
+        assertEquals(1, toggled)
+    }
+
+    @Test
     fun numberStepperForwardsIncrementsAndShowsValue() {
         val value = mutableStateOf(8)
         compose.setContent {

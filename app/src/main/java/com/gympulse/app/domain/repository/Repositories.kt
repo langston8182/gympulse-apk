@@ -125,6 +125,10 @@ interface PreferencesRepository {
     suspend fun setAutoDetectLocation(enabled: Boolean)
     suspend fun setManualLocationId(id: Long?)
 
+    /** Device-only settings: kept on this phone, never synchronised. */
+    suspend fun setVolumeKeysControlRest(enabled: Boolean)
+    suspend fun setGuidedBreathing(enabled: Boolean)
+
     /** Stores values received from the server without queueing a new upload. */
     suspend fun applyFromServer(preferences: UserPreferences)
 }

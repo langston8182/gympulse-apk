@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CloudOff
@@ -205,6 +207,8 @@ class SettingsViewModel @Inject constructor(
     fun setSound(enabled: Boolean) = launch { preferences.setSoundEnabled(enabled) }
     fun setVibration(enabled: Boolean) = launch { preferences.setVibrationEnabled(enabled) }
     fun setKeepScreenOn(enabled: Boolean) = launch { preferences.setKeepScreenOn(enabled) }
+    fun setVolumeKeysControlRest(enabled: Boolean) = launch { preferences.setVolumeKeysControlRest(enabled) }
+    fun setGuidedBreathing(enabled: Boolean) = launch { preferences.setGuidedBreathing(enabled) }
     fun setWeeklyGoal(goal: Int) = launch { preferences.setWeeklyGoal(goal) }
 
     fun setAutoDetect(enabled: Boolean) = launch {
@@ -298,9 +302,25 @@ fun SettingsScreen(
                 SettingsDivider()
                 SwitchRow("Son de fin de repos", null, Icons.AutoMirrored.Rounded.VolumeUp, prefs.soundEnabled, viewModel::setSound)
                 SettingsDivider()
-                SwitchRow("Vibrations", "Fin de repos et retours haptiques", Icons.Rounded.Vibration, prefs.vibrationEnabled, viewModel::setVibration)
+                SwitchRow("Vibrations", "Alerte 10 s avant la fin du repos, fin de repos et retours haptiques", Icons.Rounded.Vibration, prefs.vibrationEnabled, viewModel::setVibration)
                 SettingsDivider()
                 SwitchRow("Garder l'écran allumé", "Pendant une séance", Icons.Rounded.ScreenLockPortrait, prefs.keepScreenOn, viewModel::setKeepScreenOn)
+                SettingsDivider()
+                SwitchRow(
+                    "Boutons de volume pendant le repos",
+                    "Volume + / − ajoute ou retire 15 s. Sur ce téléphone uniquement.",
+                    Icons.Rounded.SettingsRemote,
+                    prefs.volumeKeysControlRest,
+                    viewModel::setVolumeKeysControlRest,
+                )
+                SettingsDivider()
+                SwitchRow(
+                    "Respiration guidée",
+                    "Inspirez 5 s, expirez 5 s pendant le repos. Aussi activable depuis le minuteur.",
+                    Icons.Rounded.Air,
+                    prefs.guidedBreathing,
+                    viewModel::setGuidedBreathing,
+                )
                 SettingsDivider()
                 Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     IconBadge(Icons.Rounded.Flag, size = 36.dp)

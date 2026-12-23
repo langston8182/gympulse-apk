@@ -31,4 +31,8 @@ data class UserPreferences(
     val weeklyGoal: Int = 3,
     val autoDetectLocation: Boolean = true,
     val manualLocationId: Long? = null,
+    /** Device-only: the volume up key adds 15 s to the rest (off by default, it would block the music volume). */
+    val volumeKeysControlRest: Boolean = false,
+    /** Device-only: a breathing guide is shown during rests. */
+    val guidedBreathing: Boolean = false,
 )

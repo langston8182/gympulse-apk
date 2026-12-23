@@ -2,6 +2,9 @@ package com.gympulse.app.presentation.workout
 
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material3.TextButton
+import com.gympulse.app.core.platform.HardwareKeys
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -171,6 +174,8 @@ private fun WorkoutContent(
     onClosed: () -> Unit,
 ) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val lastCompleted by viewModel.lastCompleted.collectAsStateWithLifecycle()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val previous by viewModel.previous.collectAsStateWithLifecycle()
     val time = rememberTicker(viewModel::now, intervalMs = 200L)
     val haptics = rememberEvoHaptics()
@@ -198,15 +203,33 @@ private fun WorkoutContent(
         allDone -> listOf(extended.record, extended.heat.first())
         else -> extended.heat
     }
+    // Volume keys adjust the rest by 15 s, only while resting and when the user enabled it.
+    val volumeKeysActive = preferences.volumeKeysControlRest && resting && !execution.isPaused
+    DisposableEffect(volumeKeysActive) {
+        if (volumeKeysActive) {
+            HardwareKeys.volumeHandler = { up ->
+                haptics.tick()
+                viewModel.extendRest(if (up) 15 else -15)
+            }
+        }
+        onDispose { if (volumeKeysActive) HardwareKeys.volumeHandler = null }
+    }
+    LaunchedEffect(lastCompleted) {
+        if (lastCompleted != null) {
+            delay(UNDO_WINDOW_MS)
+            viewModel.dismissUndo()
+        }
+    }
+
     // A short burst of light rises from the button every time a set is recorded.
     val flash = remember { Animatable(0f) }
-    var lastCompleted by remember { mutableIntStateOf(execution.completedSetCount) }
+    var lastCompletedCount by remember { mutableIntStateOf(execution.completedSetCount) }
     LaunchedEffect(execution.completedSetCount) {
-        if (execution.completedSetCount > lastCompleted && !reduceMotion) {
+        if (execution.completedSetCount > lastCompletedCount && !reduceMotion) {
             flash.snapTo(1f)
             flash.animateTo(0f, tween(900))
         }
-        lastCompleted = execution.completedSetCount
+        lastCompletedCount = execution.completedSetCount
     }
 
     Box(
@@ -242,6 +265,23 @@ private fun WorkoutContent(
                             .navigationBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
                     ) {
+                        AnimatedVisibility(
+                            visible = lastCompleted != null,
+                            enter = slideInVertically { it } + fadeIn(),
+                            exit = slideOutVertically { it } + fadeOut(),
+                        ) {
+                            lastCompleted?.let { undo ->
+                                UndoSetBar(
+                                    undo = undo,
+                                    unit = unit,
+                                    onUndo = {
+                                        haptics.reject()
+                                        viewModel.undoLastSet()
+                                    },
+                                    modifier = Modifier.padding(bottom = 10.dp),
+                                )
+                            }
+                        }
                         when {
                             allDone && set?.isCompleted != false -> BigActionButton(
                                 text = "Voir le récapitulatif",
@@ -302,6 +342,9 @@ private fun WorkoutContent(
                             time = time,
                             justFinished = restJustFinished,
                             nextLabel = nextEffortLabel(execution, unit),
+                            breathing = preferences.guidedBreathing,
+                            onToggleBreathing = { viewModel.setGuidedBreathing(!preferences.guidedBreathing) },
+                            volumeKeysHint = preferences.volumeKeysControlRest,
                             onSkip = {
                                 haptics.tick()
                                 viewModel.skipRest()
@@ -710,6 +753,42 @@ private fun PausedOverlay(execution: WorkoutExecution, time: State<Long>, onResu
             BigActionButton("Reprendre", onClick = onResume, icon = Icons.Rounded.PlayArrow)
             Spacer(Modifier.height(12.dp))
             OutlinedButton(onClick = onFinish, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) { Text("Terminer la séance") }
+        }
+    }
+}
+
+private const val UNDO_WINDOW_MS = 5_000L
+
+/** "Set 2 recorded · 12 × 30 kg — Undo", for the few seconds after a set is validated. */
+@Composable
+internal fun UndoSetBar(undo: CompletedSetUndo, unit: com.gympulse.app.domain.model.WeightUnit, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    val draft = undo.draft
+    val detail = if (undo.timed) {
+        Formatters.seconds(draft.durationSeconds)
+    } else {
+        draft.weightKg?.takeIf { it > 0 }?.let { "${draft.repetitions} × ${Formatters.weight(it, unit)}" } ?: "${draft.repetitions} reps"
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.inverseSurface)
+            .padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Check, null, tint = GymPulseTheme.extendedColors.success, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "Série ${undo.setIndex + 1} validée · $detail",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onUndo) {
+            Text("Annuler", color = MaterialTheme.colorScheme.inversePrimary, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

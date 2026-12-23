@@ -25,6 +25,9 @@ import javax.inject.Singleton
 /** Side effects triggered by the workout (vibration, sound, notification). */
 interface WorkoutFeedback {
     fun onRestFinished(execution: WorkoutExecution)
+
+    /** [ActiveWorkoutManager.REST_WARNING_MS] before the end of a rest long enough to warn about it. */
+    fun onRestEndingSoon(execution: WorkoutExecution) = Unit
 }
 
 sealed interface StartWorkoutResult {
@@ -36,6 +39,7 @@ sealed interface StartWorkoutResult {
 
 sealed interface WorkoutEvent {
     data object RestFinished : WorkoutEvent
+    data object RestEndingSoon : WorkoutEvent
 }
 
 /**
@@ -160,12 +164,25 @@ class ActiveWorkoutManager @Inject constructor(
         val remaining = rest.endsAt - time.now()
         if (remaining <= 0) return
         restAlertJob = scope.launch {
-            delay(remaining)
-            val current = _active.value
-            if (current != null && current.rest == rest && current.status == WorkoutStatus.IN_PROGRESS) {
-                feedback.onRestFinished(current)
-                _events.emit(WorkoutEvent.RestFinished)
+            fun stillRunning() = _active.value?.takeIf { it.rest == rest && it.status == WorkoutStatus.IN_PROGRESS }
+            // Short rests get no warning: it would come right after the set.
+            if (remaining > REST_WARNING_MS + MIN_REST_FOR_WARNING_MS) {
+                delay(remaining - REST_WARNING_MS)
+                val current = stillRunning() ?: return@launch
+                feedback.onRestEndingSoon(current)
+                _events.emit(WorkoutEvent.RestEndingSoon)
+                delay(REST_WARNING_MS)
+            } else {
+                delay(remaining)
             }
+            val current = stillRunning() ?: return@launch
+            feedback.onRestFinished(current)
+            _events.emit(WorkoutEvent.RestFinished)
         }
+    }
+
+    companion object {
+        const val REST_WARNING_MS = 10_000L
+        private const val MIN_REST_FOR_WARNING_MS = 20_000L
     }
 }

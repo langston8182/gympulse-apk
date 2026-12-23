@@ -106,8 +106,11 @@ private val topics = listOf(
         "Valider les séries, repos automatique, pause",
         listOf(
             "Touchez « Terminer la série » après chaque série : saisissez au besoin les répétitions et la charge réalisées.",
-            "Le repos se lance automatiquement avec un minuteur. Vous pouvez l'allonger ou le passer.",
-            "Vous êtes alerté à la fin du repos, même écran verrouillé (notification, son, vibration selon vos réglages).",
+            "Le repos se lance automatiquement avec un minuteur. Vous pouvez l'allonger ou le passer, depuis l'app ou depuis la notification (+15 s, +30 s, Passer).",
+            "Deux petites vibrations vous préviennent 10 s avant la fin du repos, puis une alerte marque la fin, même écran verrouillé (notification, son, vibration selon vos réglages).",
+            "Une série validée par erreur ? Touchez « Annuler » dans le bandeau qui s'affiche pendant 5 secondes : la série est rouverte avec vos valeurs.",
+            "Respiration guidée : touchez l'icône de souffle sur le minuteur de repos pour être guidé (inspirez 5 s, expirez 5 s).",
+            "Avec des gants : activez dans les réglages les boutons de volume pendant le repos (volume + / − : ±15 s).",
             "Pause, ordre des exercices restants, série supplémentaire, notes : touchez « Plus d'actions ».",
             "Si l'app est fermée en pleine séance, elle la retrouve à la réouverture : rien n'est perdu.",
             "« Terminer la séance » l'enregistre dans votre historique, avec un résumé et vos records. La séance terminée passe à la fin de votre liste : sur l'accueil, la séance suivante arrive en première position (rien ne change si vous abandonnez la séance).",

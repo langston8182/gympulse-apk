@@ -3,6 +3,8 @@ package com.gympulse.app
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
+import com.gympulse.app.core.platform.HardwareKeys
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -92,6 +94,18 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val volumeUp = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP
+        if (volumeUp || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val handler = HardwareKeys.volumeHandler
+            if (handler != null) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) handler(volumeUp)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStart() {

@@ -70,8 +70,12 @@ internal class FakeSessionRepository(private val sessions: List<WorkoutSession>)
 
 private class RecordingFeedback : WorkoutFeedback {
     var restFinished = 0
+    var restEndingSoon = 0
     override fun onRestFinished(execution: WorkoutExecution) {
         restFinished++
+    }
+    override fun onRestEndingSoon(execution: WorkoutExecution) {
+        restEndingSoon++
     }
 }
 
@@ -122,6 +126,28 @@ class ActiveWorkoutManagerTest {
         runCurrent()
         assertEquals(0, feedback.restFinished)
         advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(1, feedback.restFinished)
+    }
+
+    @Test
+    fun `a warning comes ten seconds before the end of the rest`() = runTest {
+        val feedback = RecordingFeedback()
+        val manager = manager(feedback = feedback)
+        runCurrent()
+        manager.start(10, null)
+        manager.completeSet(12, 20.0, null)
+        runCurrent()
+        val restMs = manager.active.value!!.rest!!.let { it.endsAt - it.startedAt }
+
+        advanceTimeBy(restMs - 11_000)
+        runCurrent()
+        assertEquals(0, feedback.restEndingSoon)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(1, feedback.restEndingSoon)
+        assertEquals(0, feedback.restFinished)
+        advanceTimeBy(10_000)
         runCurrent()
         assertEquals(1, feedback.restFinished)
     }

@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
 import com.gympulse.app.MainActivity
 import com.gympulse.app.R
 import com.gympulse.app.core.util.Formatters
@@ -50,6 +51,10 @@ class WorkoutNotifications @Inject constructor(
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    /**
+     * Live notification of the workout. On Android 16 it is promoted to a live update: a status bar chip
+     * (rest countdown or current set) and a segmented progress bar, one segment per exercise.
+     */
     fun buildOngoing(execution: WorkoutExecution?, now: Long, unit: WeightUnit): android.app.Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ONGOING)
             .setSmallIcon(R.drawable.ic_stat_gympulse)
@@ -59,6 +64,8 @@ class WorkoutNotifications @Inject constructor(
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppIntent())
+            .setColor(BRAND_COLOR)
+            .setRequestPromotedOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         if (execution == null) {
             return builder.setContentTitle("GymPulse").setContentText("Préparation de la séance…").build()
@@ -66,31 +73,74 @@ class WorkoutNotifications @Inject constructor(
         val wallOffset = System.currentTimeMillis() - now
         val exercise = execution.currentExercise
         val rest = execution.rest
-        builder.setContentTitle(execution.sessionName)
-            .setProgress(execution.totalSets.coerceAtLeast(1), execution.completedSetCount, false)
+        builder.setSubText("${execution.sessionName} · ${execution.completedSetCount}/${execution.totalSets} séries")
+        val text: String
         when {
             execution.isPaused -> {
-                builder.setContentText("Séance en pause · ${Formatters.clock(execution.elapsedMs(now))}")
+                builder.setContentTitle("Séance en pause")
+                    .setShortCriticalText("Pause")
                     .addAction(0, "Reprendre", actionIntent(WorkoutActionReceiver.ACTION_RESUME))
+                text = "Chronomètre arrêté à ${Formatters.clock(execution.elapsedMs(now))}"
             }
             rest != null && !rest.isFinished(now) -> {
-                builder.setContentText("Repos · ensuite ${nextEffortLabel(execution, unit)}")
+                // The countdown chronometer is shown both in the notification and in the status bar chip.
+                builder.setContentTitle("Repos")
                     .setUsesChronometer(true)
                     .setChronometerCountDown(true)
                     .setShowWhen(true)
                     .setWhen(rest.endsAt + wallOffset)
-                    .addAction(0, "Passer le repos", actionIntent(WorkoutActionReceiver.ACTION_SKIP_REST))
+                    .addAction(0, "+15 s", actionIntent(WorkoutActionReceiver.ACTION_ADD_15))
                     .addAction(0, "+30 s", actionIntent(WorkoutActionReceiver.ACTION_ADD_30))
+                    .addAction(0, "Passer", actionIntent(WorkoutActionReceiver.ACTION_SKIP_REST))
+                text = "Ensuite : ${nextEffortLabel(execution, unit)}"
+            }
+            rest != null -> {
+                builder.setContentTitle("Série suivante prête")
+                    .setShortCriticalText("Go")
+                    .addAction(0, "C'est parti", actionIntent(WorkoutActionReceiver.ACTION_SKIP_REST))
+                text = nextEffortLabel(execution, unit)
             }
             else -> {
-                builder.setContentText(if (exercise != null) "${exercise.name} · ${setLabel(execution)}" else "Séance en cours")
+                builder.setContentTitle(exercise?.name ?: "Séance en cours")
                     .setUsesChronometer(true)
                     .setShowWhen(true)
                     .setWhen(System.currentTimeMillis() - execution.elapsedMs(now))
+                    .setShortCriticalText(shortSetLabel(execution))
                     .addAction(0, "Pause", actionIntent(WorkoutActionReceiver.ACTION_PAUSE))
+                val set = execution.currentSet
+                text = if (exercise != null && set != null) "${setLabel(execution)} · objectif ${targetLabel(exercise, set, unit)}" else "Séance en cours"
             }
         }
+        builder.setContentText(text)
+        if (Build.VERSION.SDK_INT >= 36) {
+            builder.setStyle(progressStyle(execution))
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setProgress(execution.totalSets.coerceAtLeast(1), execution.completedSetCount, false)
+        }
         return builder.build()
+    }
+
+    /** One segment per exercise (length = its sets), dimmed beyond the sets already done. */
+    private fun progressStyle(execution: WorkoutExecution): NotificationCompat.ProgressStyle {
+        val style = NotificationCompat.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.ic_stat_gympulse))
+        var position = 0
+        execution.exercises.forEachIndexed { index, exercise ->
+            val length = exercise.sets.size.coerceAtLeast(1)
+            style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(length).setColor(SEGMENT_COLORS[index % SEGMENT_COLORS.size]))
+            position += length
+            if (index < execution.exercises.lastIndex) {
+                style.addProgressPoint(NotificationCompat.ProgressStyle.Point(position).setColor(POINT_COLOR))
+            }
+        }
+        return style.setProgress(execution.completedSetCount)
+    }
+
+    private fun shortSetLabel(execution: WorkoutExecution): String {
+        val exercise = execution.currentExercise ?: return "GymPulse"
+        return "S${execution.currentSetIndex + 1}/${exercise.sets.size}"
     }
 
     fun showRestFinished(execution: WorkoutExecution, unit: WeightUnit) {
@@ -186,5 +236,9 @@ class WorkoutNotifications @Inject constructor(
         const val ONGOING_ID = 1001
         const val REST_FINISHED_ID = 1002
         const val SYNC_FAILURE_ID = 1003
+
+        private const val BRAND_COLOR = 0xFFFF5F2E.toInt()
+        private const val POINT_COLOR = 0xFFF3F1EE.toInt()
+        private val SEGMENT_COLORS = intArrayOf(0xFFFF5F2E.toInt(), 0xFFFF8A2B.toInt(), 0xFFFFC23D.toInt())
     }
 }
