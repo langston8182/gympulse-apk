@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import com.gympulse.app.core.time.TimeProvider
+import com.gympulse.app.domain.stats.WeekActivity
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -37,6 +40,7 @@ data class HomeState(
     val period: StatsPeriod = StatsPeriod.MONTH,
     val location: LocationContext = LocationContext(),
     val activeWorkout: WorkoutExecution? = null,
+    val week: WeekActivity = WeekActivity(),
 )
 
 private data class SuggestionData(val hasSessions: Boolean, val suggestions: List<SessionSuggestion>)
@@ -50,6 +54,7 @@ class HomeViewModel @Inject constructor(
     progressRepository: ProgressRepository,
     locationRepository: LocationRepository,
     private val workoutManager: ActiveWorkoutManager,
+    private val time: TimeProvider,
 ) : ViewModel() {
 
     private val period = MutableStateFlow(StatsPeriod.MONTH)
@@ -67,7 +72,11 @@ class HomeViewModel @Inject constructor(
 
     private val dashboard = period.flatMapLatest { progressRepository.observeDashboard(it) }
 
-    val state: StateFlow<HomeState> = combine(
+    private val week = workoutRepository.observeHistory()
+        .map { history -> WeekActivity.from(history.map { it.startedAt }, time.now()) }
+        .flowOn(Dispatchers.Default)
+
+    private val base = combine(
         preferencesRepository.preferences,
         suggestion,
         dashboard,
@@ -84,7 +93,10 @@ class HomeViewModel @Inject constructor(
             location = context,
             activeWorkout = active,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
+    }
+
+    val state: StateFlow<HomeState> = combine(base, week) { state, week -> state.copy(week = week) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
     fun now(): Long = workoutManager.now()
 

@@ -7,6 +7,20 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.gympulse.app.core.designsystem.components.rememberEvoHaptics
+import com.gympulse.app.core.designsystem.theme.Motion
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.platform.AppEntry
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.RepeatMode
@@ -40,14 +54,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.FitnessCenter
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.AlertDialog
@@ -109,7 +121,6 @@ import com.gympulse.app.core.navigation.OnboardingRoute
 import com.gympulse.app.core.navigation.ProfileRoute
 import com.gympulse.app.core.navigation.ProgramDetailRoute
 import com.gympulse.app.core.navigation.ProgramEditRoute
-import com.gympulse.app.core.navigation.ProgramsRoute
 import com.gympulse.app.core.navigation.ProgressRoute
 import com.gympulse.app.core.navigation.SessionDetailRoute
 import com.gympulse.app.core.navigation.SessionEditRoute
@@ -134,7 +145,6 @@ import com.gympulse.app.presentation.onboarding.OnboardingScreen
 import com.gympulse.app.presentation.profile.ProfileScreen
 import com.gympulse.app.presentation.programs.ProgramDetailScreen
 import com.gympulse.app.presentation.programs.ProgramEditScreen
-import com.gympulse.app.presentation.programs.ProgramsScreen
 import com.gympulse.app.presentation.progress.ExerciseDetailScreen
 import com.gympulse.app.presentation.progress.ProgressScreen
 import com.gympulse.app.presentation.sessions.SessionDetailScreen
@@ -152,12 +162,14 @@ enum class TopLevelDestination(
     val selectedIcon: ImageVector,
     val icon: ImageVector,
 ) {
-    HOME(HomeRoute, HomeRoute::class, "Accueil", Icons.Rounded.Home, Icons.Outlined.Home),
-    PROGRAMS(ProgramsRoute, ProgramsRoute::class, "Programmes", Icons.Rounded.CalendarMonth, Icons.Outlined.CalendarMonth),
-    SESSIONS(SessionsRoute, SessionsRoute::class, "Séances", Icons.Rounded.FitnessCenter, Icons.Outlined.FitnessCenter),
-    PROGRESS(ProgressRoute, ProgressRoute::class, "Progression", Icons.Rounded.Insights, Icons.Outlined.Insights),
+    HOME(HomeRoute, HomeRoute::class, "Aujourd'hui", Icons.Rounded.Today, Icons.Outlined.Today),
+    PLANS(SessionsRoute, SessionsRoute::class, "Séances", Icons.Rounded.FitnessCenter, Icons.Outlined.FitnessCenter),
+    PROGRESS(ProgressRoute, ProgressRoute::class, "Progrès", Icons.Rounded.Insights, Icons.Outlined.Insights),
     PROFILE(ProfileRoute, ProfileRoute::class, "Profil", Icons.Rounded.Person, Icons.Outlined.Person),
 }
+
+/** Entry requested from outside the app (launcher shortcut, widget), consumed once handled. */
+data class PendingEntry(val entry: AppEntry, val sessionId: Long? = null)
 
 private fun NavHostController.navigateTopLevel(destination: TopLevelDestination) {
     navigate(destination.route) {
@@ -172,6 +184,8 @@ fun GymPulseApp(
     appViewModel: AppViewModel,
     openWorkoutRequested: Boolean,
     onOpenWorkoutConsumed: () -> Unit,
+    entry: PendingEntry? = null,
+    onEntryConsumed: () -> Unit = {},
 ) {
     val state by appViewModel.uiState.collectAsStateWithLifecycle()
     val signedIn by appViewModel.signedIn.collectAsStateWithLifecycle()
@@ -236,6 +250,31 @@ fun GymPulseApp(
         }
     }
 
+    val quickStartViewModel: QuickStartViewModel = hiltViewModel()
+    val quickStart by quickStartViewModel.state.collectAsStateWithLifecycle()
+    var showQuickStart by rememberSaveable { mutableStateOf(false) }
+    val haptics = rememberEvoHaptics()
+    val onPulse: () -> Unit = {
+        if (state.activeWorkout != null) appViewModel.resumeWorkout() else showQuickStart = true
+    }
+    val onPulseLong: () -> Unit = {
+        val suggested = quickStart.suggestions.firstOrNull()?.session?.id
+        if (suggested != null) startWorkout(suggested) else showQuickStart = true
+    }
+
+    // Launcher shortcuts and the home screen widget land here.
+    LaunchedEffect(entry, state.preferences.onboardingCompleted) {
+        val pending = entry ?: return@LaunchedEffect
+        if (!state.preferences.onboardingCompleted) return@LaunchedEffect
+        when (pending.entry) {
+            AppEntry.QUICK_START -> if (state.activeWorkout != null) appViewModel.resumeWorkout() else showQuickStart = true
+            AppEntry.START_SESSION -> pending.sessionId?.let(startWorkout) ?: run { showQuickStart = true }
+            AppEntry.PLANS -> navController.navigateTopLevel(TopLevelDestination.PLANS)
+            AppEntry.PROGRESS -> navController.navigateTopLevel(TopLevelDestination.PROGRESS)
+        }
+        onEntryConsumed()
+    }
+
     CompositionLocalProvider(
         LocalWeightUnit provides state.preferences.weightUnit,
         LocalHapticsEnabled provides state.preferences.vibrationEnabled,
@@ -243,64 +282,82 @@ fun GymPulseApp(
         // Edge-to-edge windows do not resize for the keyboard: lift the whole screen above it so the
         // field being edited stays visible, and give the room back by hiding the bottom bar meanwhile.
         val keyboardVisible = WindowInsets.isImeVisible
+        val wide = LocalConfiguration.current.screenWidthDp >= 600
+        val showNavigation = currentTopLevel != null
+        Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        AnimatedVisibility(visible = wide && showNavigation, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+            PulseRail(
+                current = currentTopLevel,
+                onSelect = { navController.navigateTopLevel(it) },
+                activeWorkout = state.activeWorkout,
+                onPulse = onPulse,
+                onPulseLong = onPulseLong,
+            )
+        }
         Scaffold(
-            modifier = Modifier.imePadding(),
+            modifier = Modifier.weight(1f).imePadding(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 AnimatedVisibility(
-                    visible = currentTopLevel != null && !keyboardVisible,
-                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    visible = showNavigation && !keyboardVisible,
+                    enter = slideInVertically(Motion.snappy()) { it } + fadeIn(),
+                    exit = slideOutVertically(Motion.snappy()) { it } + fadeOut(),
                 ) {
-                    Column {
+                    Column(Modifier.then(if (wide) Modifier.navigationBarsPadding() else Modifier)) {
                         val active = state.activeWorkout
                         if (active != null && !onWorkoutScreens) {
-                            ActiveWorkoutBar(active, now = appViewModel::now, onClick = { appViewModel.resumeWorkout() })
+                            LiveWorkoutCapsule(
+                                active,
+                                now = appViewModel::now,
+                                onClick = { appViewModel.resumeWorkout() },
+                                modifier = Modifier.padding(top = 8.dp, bottom = if (wide) 12.dp else 0.dp),
+                            )
                         }
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            TopLevelDestination.entries.forEach { top ->
-                                val selected = currentTopLevel == top
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navController.navigateTopLevel(top) },
-                                    icon = { Icon(if (selected) top.selectedIcon else top.icon, contentDescription = null) },
-                                    label = { Text(top.label, maxLines = 1) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.onPrimary,
-                                        indicatorColor = MaterialTheme.colorScheme.primary,
-                                    ),
-                                )
-                            }
+                        if (!wide) {
+                            PulseDock(
+                                current = currentTopLevel,
+                                onSelect = { navController.navigateTopLevel(it) },
+                                activeWorkout = state.activeWorkout,
+                                onPulse = onPulse,
+                                onPulseLong = onPulseLong,
+                            )
                         }
                     }
                 }
             },
             contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         ) { padding ->
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                modifier = Modifier
+            Box(
+                Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .consumeWindowInsets(padding)
                     .background(MaterialTheme.colorScheme.background),
-                enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 } },
-                exitTransition = { fadeOut(tween(160)) },
-                popEnterTransition = { fadeIn(tween(220)) },
-                popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 12 } },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                // On wide screens, lists keep a readable width instead of stretching edge to edge.
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (wide && !onWorkoutScreens) Modifier.widthIn(max = Spacing.maxContentWidth) else Modifier),
+                enterTransition = { fadeIn(tween(Motion.MEDIUM)) + slideInHorizontally(Motion.snappy()) { it / 8 } },
+                exitTransition = { fadeOut(tween(Motion.SHORT)) + scaleOut(tween(Motion.MEDIUM), targetScale = 0.96f) },
+                popEnterTransition = { fadeIn(tween(Motion.MEDIUM)) + scaleIn(tween(Motion.MEDIUM), initialScale = 0.96f) },
+                popExitTransition = { fadeOut(tween(Motion.SHORT)) + slideOutHorizontally(Motion.snappy()) { it / 8 } },
             ) {
                 composable<OnboardingRoute> {
                     OnboardingScreen(onFinished = {
                         navController.navigate(HomeRoute) { popUpTo(OnboardingRoute) { inclusive = true } }
                     })
                 }
-                composable<HomeRoute>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
+                composable<HomeRoute>(enterTransition = { fadeIn(tween(Motion.MEDIUM)) }, exitTransition = { fadeOut(tween(Motion.SHORT)) }) {
                     HomeScreen(
                         onStartWorkout = startWorkout,
                         onResumeWorkout = { appViewModel.resumeWorkout() },
                         onOpenSession = { navController.navigate(SessionDetailRoute(it)) },
-                        onOpenSessions = { navController.navigateTopLevel(TopLevelDestination.SESSIONS) },
+                        onOpenSessions = { navController.navigateTopLevel(TopLevelDestination.PLANS) },
                         onOpenHistoryDetail = { navController.navigate(HistoryDetailRoute(it)) },
                         onOpenProgress = { navController.navigateTopLevel(TopLevelDestination.PROGRESS) },
                         onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
@@ -308,15 +365,10 @@ fun GymPulseApp(
                         onCreateSession = { navController.navigate(SessionEditRoute()) },
                     )
                 }
-                composable<ProgramsRoute>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
-                    ProgramsScreen(
+                composable<SessionsRoute>(enterTransition = { fadeIn(tween(Motion.MEDIUM)) }, exitTransition = { fadeOut(tween(Motion.SHORT)) }) {
+                    SessionsScreen(
                         onOpenProgram = { navController.navigate(ProgramDetailRoute(it)) },
                         onCreateProgram = { navController.navigate(ProgramEditRoute()) },
-                        onStartWorkout = startWorkout,
-                    )
-                }
-                composable<SessionsRoute>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
-                    SessionsScreen(
                         onOpenSession = { navController.navigate(SessionDetailRoute(it)) },
                         onCreateSession = { navController.navigate(SessionEditRoute()) },
                         onStartWorkout = startWorkout,
@@ -325,14 +377,14 @@ fun GymPulseApp(
                         onManageLocations = { navController.navigate(LocationsRoute) },
                     )
                 }
-                composable<ProgressRoute>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
+                composable<ProgressRoute>(enterTransition = { fadeIn(tween(Motion.MEDIUM)) }, exitTransition = { fadeOut(tween(Motion.SHORT)) }) {
                     ProgressScreen(
                         onOpenWorkout = { navController.navigate(HistoryDetailRoute(it)) },
                         onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
                         onCompare = { first, second -> navController.navigate(CompareWorkoutsRoute(first, second)) },
                     )
                 }
-                composable<ProfileRoute>(enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }) {
+                composable<ProfileRoute>(enterTransition = { fadeIn(tween(Motion.MEDIUM)) }, exitTransition = { fadeOut(tween(Motion.SHORT)) }) {
                     ProfileScreen(
                         onOpenExerciseLibrary = { navController.navigate(ExerciseLibraryRoute) },
                         onOpenLocations = { navController.navigate(LocationsRoute) },
@@ -405,7 +457,8 @@ fun GymPulseApp(
                     )
                 }
                 composable<WorkoutRoute>(
-                    enterTransition = { fadeIn(tween(250)) + scaleIn(tween(300), initialScale = 0.96f) },
+                    enterTransition = { fadeIn(tween(Motion.MEDIUM)) + slideInVertically(Motion.snappy()) { it / 5 } },
+                    popExitTransition = { fadeOut(tween(Motion.SHORT)) + slideOutVertically(Motion.snappy()) { it / 5 } },
                 ) {
                     WorkoutScreen(
                         onBack = { navController.popBackStack() },
@@ -461,7 +514,33 @@ fun GymPulseApp(
                     )
                 }
             }
+            }
         }
+        }
+    }
+
+    if (showQuickStart) {
+        QuickStartSheet(
+            state = quickStart,
+            onDismiss = { showQuickStart = false },
+            onStart = { id ->
+                showQuickStart = false
+                haptics.confirm()
+                startWorkout(id)
+            },
+            onOpenSession = { id ->
+                showQuickStart = false
+                navController.navigate(SessionDetailRoute(id))
+            },
+            onBrowse = {
+                showQuickStart = false
+                navController.navigateTopLevel(TopLevelDestination.PLANS)
+            },
+            onCreateSession = {
+                showQuickStart = false
+                navController.navigate(SessionEditRoute())
+            },
+        )
     }
 
     if (state.showResumePrompt && !onWorkoutScreens) {
@@ -505,59 +584,5 @@ fun GymPulseApp(
                 }) { Text("Abandonner et démarrer", color = MaterialTheme.colorScheme.error) }
             },
         )
-    }
-}
-
-/** Persistent reminder of the running workout, shown above the bottom navigation. */
-@Composable
-private fun ActiveWorkoutBar(execution: WorkoutExecution, now: () -> Long, onClick: () -> Unit) {
-    val time by rememberTicker(now, intervalMs = 500L)
-    val pulse = rememberInfiniteTransition(label = "pulse")
-    val alpha by pulse.animateFloat(0.35f, 1f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "pulse-alpha")
-    val rest = execution.rest
-    Surface(
-        onClick = onClick,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(20.dp)),
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .alpha(if (execution.isPaused) 1f else alpha)
-                        .clip(CircleShape)
-                        .background(if (execution.isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary)
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(execution.sessionName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val status = when {
-                        execution.isPaused -> "En pause"
-                        rest != null && !rest.isFinished(time) -> "Repos ${Formatters.countdown(rest.remainingMs(time))}"
-                        rest != null -> "Série suivante prête"
-                        else -> execution.currentExercise?.name ?: "En cours"
-                    }
-                    Text(status, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(
-                    Formatters.clock(execution.elapsedMs(time)),
-                    style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
-                    fontWeight = FontWeight.Bold,
-                )
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Ouvrir la séance")
-            }
-            LinearProgressIndicator(
-                progress = { execution.progress },
-                modifier = Modifier.fillMaxWidth().height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-            )
-        }
     }
 }

@@ -63,45 +63,36 @@ import com.gympulse.app.core.designsystem.components.goalColor
 import com.gympulse.app.core.util.Formatters
 import com.gympulse.app.presentation.common.SessionCard
 
+/** Programs segment of the plans screen: cycles of sessions, each with its next session ready to start. */
 @Composable
-fun ProgramsScreen(
+fun ProgramsContent(
+    state: ProgramsState,
     onOpenProgram: (Long) -> Unit,
     onCreateProgram: () -> Unit,
     onStartWorkout: (Long) -> Unit,
-    viewModel: ProgramsViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onCreateProgram, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Nouveau programme") })
-        },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 8.dp)) {
-                Text("Programmes", style = MaterialTheme.typography.headlineLarge)
+    when {
+        state.loading -> LoadingState()
+        state.items.isEmpty() -> EmptyState(
+            icon = Icons.Rounded.CalendarMonth,
+            title = "Aucun programme",
+            message = "Regroupez plusieurs séances (par exemple Push, Pull, Legs) dans un programme : GymPulse propose toujours la suivante.",
+            actionLabel = "Créer un programme",
+            onAction = onCreateProgram,
+        )
+        else -> LazyColumn(
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item(key = "intro") {
                 Text(
                     "Enchaînez vos séances selon un cycle : GymPulse propose toujours la suivante.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            when {
-                state.loading -> LoadingState()
-                state.items.isEmpty() -> EmptyState(
-                    icon = Icons.Rounded.CalendarMonth,
-                    title = "Aucun programme",
-                    message = "Regroupez plusieurs séances (par exemple Push, Pull, Legs) dans un programme.",
-                    actionLabel = "Créer un programme",
-                    onAction = onCreateProgram,
-                )
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(state.items, key = { it.program.id }) { item ->
-                        ProgramCard(item, onOpen = { onOpenProgram(item.program.id) }, onStart = onStartWorkout, modifier = Modifier.animateItem())
-                    }
-                }
+            items(state.items, key = { it.program.id }) { item ->
+                ProgramCard(item, onOpen = { onOpenProgram(item.program.id) }, onStart = onStartWorkout, modifier = Modifier.animateItem())
             }
         }
     }

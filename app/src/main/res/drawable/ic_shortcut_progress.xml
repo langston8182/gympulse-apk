@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher shortcut: progress (rising bars). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path android:fillColor="#FF17161B" android:pathData="M24,24m-22,0a22,22 0,1 1,44 0a22,22 0,1 1,-44 0" />
+    <path android:fillColor="#FF55D3F5" android:pathData="M14,26h4a1,1 0,0 1,1 1v7a1,1 0,0 1,-1 1h-4a1,1 0,0 1,-1 -1v-7a1,1 0,0 1,1 -1z" />
+    <path android:fillColor="#FFFF8A2B" android:pathData="M22,20h4a1,1 0,0 1,1 1v13a1,1 0,0 1,-1 1h-4a1,1 0,0 1,-1 -1v-13a1,1 0,0 1,1 -1z" />
+    <path android:fillColor="#FFFF5F2E" android:pathData="M30,13h4a1,1 0,0 1,1 1v20a1,1 0,0 1,-1 1h-4a1,1 0,0 1,-1 -1v-20a1,1 0,0 1,1 -1z" />
+</vector>

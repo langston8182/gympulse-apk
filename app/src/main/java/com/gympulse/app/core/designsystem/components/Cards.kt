@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingFlat
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -31,43 +32,49 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.gympulse.app.core.designsystem.theme.GymPulsePalette
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
 import com.gympulse.app.core.designsystem.theme.GymPulseTheme
-import com.gympulse.app.core.designsystem.theme.TabularNumbers
+import com.gympulse.app.core.designsystem.theme.Motion
 import com.gympulse.app.core.util.label
 import com.gympulse.app.domain.model.TrainingGoal
 
-/** Standard content card. Clickable cards get a subtle press scale. */
+/**
+ * Standard content card: flat surface outlined by a hairline (no shadow, which looks muddy on dark
+ * backgrounds). Clickable cards sink slightly under the finger.
+ */
 @Composable
 fun EvoCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
-    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, label = "card-scale")
+    val scale by animateFloatAsState(if (pressed) 0.975f else 1f, Motion.snappy(), label = "card-scale")
     val clickModifier = if (onClick != null) {
         Modifier.clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
     } else {
@@ -77,28 +84,68 @@ fun EvoCard(
         modifier = modifier.scale(scale),
         shape = shape,
         color = color,
-        border = border,
+        border = border ?: BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
     ) {
         Column(modifier = clickModifier.padding(contentPadding), content = content)
     }
 }
 
-/** Card with a soft brand gradient, used for hero content. */
+/**
+ * Hero card: a dark (or chalk) surface lit by a warm glow from its top corner, the signature of the
+ * main content of a screen. Passing [colors] paints a linear gradient instead.
+ */
 @Composable
 fun GradientCard(
     modifier: Modifier = Modifier,
-    colors: List<Color> = GymPulseTheme.extendedColors.heroGradient,
+    colors: List<Color>? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(24.dp),
+    glow: List<Color> = GymPulseTheme.extendedColors.heat,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(30.dp)
+    val extended = GymPulseTheme.extendedColors
+    val base = MaterialTheme.colorScheme.surfaceContainer
+    val glowAlpha = if (extended.isDark) 0.34f else 0.22f
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, Motion.snappy(), label = "hero-scale")
     Box(
         modifier = modifier
+            .scale(scale)
             .clip(shape)
-            .background(Brush.linearGradient(colors))
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f), shape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(
+                if (colors != null) {
+                    Modifier.background(Brush.linearGradient(colors))
+                } else {
+                    Modifier
+                        .background(base)
+                        .drawBehind {
+                            drawRect(
+                                Brush.radialGradient(
+                                    listOf(glow.first().copy(alpha = glowAlpha), glow[glow.size / 2].copy(alpha = glowAlpha * 0.35f), Color.Transparent),
+                                    center = Offset(size.width * 0.92f, size.height * 0.04f),
+                                    radius = size.maxDimension * 0.85f,
+                                ),
+                            )
+                            drawRect(
+                                Brush.radialGradient(
+                                    listOf(glow.last().copy(alpha = glowAlpha * 0.35f), Color.Transparent),
+                                    center = Offset(0f, size.height),
+                                    radius = size.maxDimension * 0.6f,
+                                ),
+                            )
+                        }
+                },
+            )
+            .border(1.dp, extended.hairline, shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Column(Modifier.padding(contentPadding), content = content)
     }
@@ -112,7 +159,7 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -124,7 +171,17 @@ fun SectionHeader(
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            }
         }
     }
 }
@@ -144,7 +201,7 @@ fun Pill(
             .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (icon != null) Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(14.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = contentColor, maxLines = 1)
@@ -152,18 +209,21 @@ fun Pill(
 }
 
 @Composable
-fun goalColor(goal: TrainingGoal): Color = when (goal) {
-    TrainingGoal.HYPERTROPHY -> MaterialTheme.colorScheme.primary
-    TrainingGoal.STRENGTH_HYPERTROPHY -> GymPulseTheme.extendedColors.chart[4]
-    TrainingGoal.STRENGTH -> MaterialTheme.colorScheme.tertiary
-    TrainingGoal.ENDURANCE -> MaterialTheme.colorScheme.secondary
-    TrainingGoal.CUSTOM -> GymPulseTheme.extendedColors.chart[3]
+fun goalColor(goal: TrainingGoal): Color {
+    val extended = GymPulseTheme.extendedColors
+    return when (goal) {
+        TrainingGoal.HYPERTROPHY -> MaterialTheme.colorScheme.primary
+        TrainingGoal.STRENGTH_HYPERTROPHY -> extended.record
+        TrainingGoal.STRENGTH -> MaterialTheme.colorScheme.tertiary
+        TrainingGoal.ENDURANCE -> MaterialTheme.colorScheme.secondary
+        TrainingGoal.CUSTOM -> if (extended.isDark) GymPulsePalette.Mint else GymPulsePalette.MintDeep
+    }
 }
 
 @Composable
 fun GoalBadge(goal: TrainingGoal, modifier: Modifier = Modifier) {
     val color = goalColor(goal)
-    Pill(text = goal.label, modifier = modifier, containerColor = color.copy(alpha = 0.16f), contentColor = color)
+    SlantTag(text = goal.label, modifier = modifier, containerColor = color.copy(alpha = 0.16f), contentColor = color)
 }
 
 /** Marks demonstration content, so that it is never mistaken for real user data. */
@@ -192,33 +252,29 @@ fun StatTile(
     EvoCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Box(
-                    Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp)) }
-                Spacer(Modifier.width(10.dp))
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
             }
             Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
+                label.uppercase(),
+                style = GymPulseTextStyles.Eyebrow,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Text(
             value,
-            style = MaterialTheme.typography.headlineSmall.merge(TabularNumbers),
-            fontWeight = FontWeight.ExtraBold,
+            style = GymPulseTextStyles.Metric,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        // Accent underline: a short heat stroke that ties every metric to the identity.
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.width(22.dp).height(3.dp).clip(CircleShape).background(accent))
         if (trend != null || supporting != null) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             if (trend != null) TrendLabel(trend, label = trendLabel) else Text(
                 supporting!!,
                 style = MaterialTheme.typography.bodySmall,
@@ -242,17 +298,21 @@ fun TrendLabel(ratio: Double, modifier: Modifier = Modifier, label: String? = nu
         else -> Icons.AutoMirrored.Rounded.TrendingFlat
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(
-            buildString {
-                append(com.gympulse.app.core.util.Formatters.percentChange(ratio))
-                if (label != null) append(" $label")
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = color,
-            maxLines = 1,
-        )
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(color.copy(alpha = 0.14f))
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(3.dp))
+            Text(com.gympulse.app.core.util.Formatters.percentChange(ratio), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+        }
+        if (label != null) {
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -281,8 +341,8 @@ fun ListRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .defaultMinSize(minHeight = 60.dp)
+            .clip(RoundedCornerShape(18.dp))
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

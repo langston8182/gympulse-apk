@@ -39,6 +39,8 @@ import com.gympulse.app.core.designsystem.theme.GymPulseTheme
 import com.gympulse.app.domain.model.ThemeMode
 import com.gympulse.app.presentation.app.AppViewModel
 import com.gympulse.app.presentation.app.GymPulseApp
+import com.gympulse.app.presentation.app.PendingEntry
+import com.gympulse.app.core.platform.AppEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -47,6 +49,7 @@ class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by viewModels()
     private val openWorkoutRequest = MutableStateFlow(false)
+    private val entryRequest = MutableStateFlow<PendingEntry?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by appViewModel.uiState.collectAsStateWithLifecycle()
             val openWorkout by openWorkoutRequest.collectAsStateWithLifecycle()
+            val entry by entryRequest.collectAsStateWithLifecycle()
             val dark = when (state.preferences.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.DARK -> true
@@ -80,6 +84,8 @@ class MainActivity : ComponentActivity() {
                             appViewModel = appViewModel,
                             openWorkoutRequested = openWorkout,
                             onOpenWorkoutConsumed = { openWorkoutRequest.value = false },
+                            entry = entry,
+                            onEntryConsumed = { entryRequest.value = null },
                         )
                         if (BuildConfig.API_ENV != "prod") EnvironmentBadge(BuildConfig.API_ENV, Modifier.align(Alignment.TopCenter))
                     }
@@ -102,6 +108,11 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(EXTRA_OPEN_WORKOUT, false) == true) {
             openWorkoutRequest.value = true
             intent.removeExtra(EXTRA_OPEN_WORKOUT)
+        }
+        AppEntry.from(intent?.getStringExtra(AppEntry.EXTRA_ENTRY))?.let { entry ->
+            val sessionId = intent?.getLongExtra(AppEntry.EXTRA_SESSION_ID, 0L)?.takeIf { it > 0 }
+            entryRequest.value = PendingEntry(entry, sessionId)
+            intent?.removeExtra(AppEntry.EXTRA_ENTRY)
         }
     }
 

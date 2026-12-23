@@ -4,6 +4,24 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import com.gympulse.app.core.designsystem.components.ConfettiBurst
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.HeatBar
+import com.gympulse.app.core.designsystem.components.ambientGlow
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
+import com.gympulse.app.presentation.common.shareWorkoutImage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,9 +172,40 @@ fun WorkoutSummaryScreen(
     val snackbar = LocalSnackbarHostState.current
     val unit = LocalWeightUnit.current
     val time by rememberTicker(viewModel::now, intervalMs = 1_000L, enabled = state.isActive)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val poster = rememberGraphicsLayer()
+    val extended = GymPulseTheme.extendedColors
 
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
-        topBar = { EvoTopBar(title = "Récapitulatif", onBack = onBack) },
+        modifier = Modifier.ambientGlow(listOf(extended.record, extended.heat.first()), intensity = if (extended.isDark) 0.5f else 0.3f),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            EvoTopBar(
+                title = "Récapitulatif",
+                onBack = onBack,
+                actions = {
+                    val execution = state.execution
+                    if (execution != null) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                runCatching {
+                                    val image = poster.toImageBitmap()
+                                    shareWorkoutImage(
+                                        context,
+                                        image,
+                                        title = "GymPulse - ${execution.sessionName}",
+                                        text = "${execution.sessionName} : ${Formatters.duration(execution.durationMs.takeIf { it > 0 } ?: execution.elapsedMs(time))}, " +
+                                            "${TrainingMath.completedSets(execution)} série(s), ${Formatters.volume(TrainingMath.workoutVolumeKg(execution), unit)} soulevés. #GymPulse",
+                                    )
+                                }
+                            }
+                        }) { Icon(Icons.Rounded.IosShare, contentDescription = "Partager la séance en image") }
+                    }
+                },
+            )
+        },
         bottomBar = {
             val execution = state.execution
             if (execution != null) {
@@ -194,9 +243,12 @@ fun WorkoutSummaryScreen(
                 notes = notes.orEmpty(),
                 onNotesChange = { viewModel.notes.value = it },
                 unit = unit,
+                poster = poster,
                 modifier = Modifier.padding(padding),
             )
         }
+    }
+    if (state.isActive || state.records.isNotEmpty()) ConfettiBurst(Modifier.fillMaxSize())
     }
     LaunchedEffect(Unit) { snackbar.currentSnackbarData?.dismiss() }
 }
@@ -209,6 +261,7 @@ private fun SummaryContent(
     notes: String,
     onNotesChange: (String) -> Unit,
     unit: WeightUnit,
+    poster: GraphicsLayer,
     modifier: Modifier,
 ) {
     val volume = remember(execution) { TrainingMath.workoutVolumeKg(execution) }
@@ -218,6 +271,7 @@ private fun SummaryContent(
     val trophyScale = remember { Animatable(0.4f) }
     LaunchedEffect(Unit) { trophyScale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
     val record = GymPulseTheme.extendedColors.record
+    val extended = GymPulseTheme.extendedColors
 
     Column(
         modifier
@@ -226,37 +280,51 @@ private fun SummaryContent(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        GradientCard(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The poster: rendered on screen and captured as an image by the share button.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    poster.record { this@drawWithContent.drawContent() }
+                    drawLayer(poster)
+                },
+        ) {
+            GradientCard(modifier = Modifier.fillMaxWidth(), glow = listOf(record, extended.heat.first(), extended.heat.last())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "GYMPULSE",
+                        style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black, brush = Brush.horizontalGradient(extended.heat)),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Eyebrow(Formatters.fullDate(execution.startedAt))
+                }
+                Spacer(Modifier.height(20.dp))
                 Box(
                     Modifier
                         .scale(trophyScale.value)
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(record.copy(alpha = 0.18f)),
+                        .size(76.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(record, extended.heat.first()))),
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Icon(Icons.Rounded.EmojiEvents, null, tint = record, modifier = Modifier.size(48.dp))
+                    androidx.compose.material3.Icon(Icons.Rounded.EmojiEvents, null, tint = extended.onHeat, modifier = Modifier.size(42.dp))
                 }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
-                    if (state.isActive) "Bravo, séance accomplie !" else "Séance enregistrée",
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
+                    if (state.isActive) "Séance accomplie !" else "Séance enregistrée",
+                    style = MaterialTheme.typography.displaySmall,
                 )
-                Text(
-                    "${execution.sessionName} · ${Formatters.fullDate(execution.startedAt)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
+                Text(execution.sessionName, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(20.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    PosterFigure(Formatters.duration(durationMs), "durée")
+                    PosterFigure(Formatters.volume(volume, unit), "volume")
+                    PosterFigure("$sets", "séries")
+                    if (state.records.isNotEmpty()) PosterFigure("${state.records.size}", "records", record)
+                }
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("Durée", Formatters.duration(durationMs), Modifier.weight(1f), icon = Icons.Rounded.Schedule)
-            StatTile("Volume", Formatters.volume(volume, unit), Modifier.weight(1f), icon = Icons.Rounded.FitnessCenter, accent = MaterialTheme.colorScheme.secondary)
-        }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile("Exercices", "$exercisesDone/${execution.exercises.size}", Modifier.weight(1f), icon = Icons.Rounded.Layers, accent = MaterialTheme.colorScheme.tertiary)
             StatTile("Séries", "$sets", Modifier.weight(1f), icon = Icons.Rounded.Repeat, accent = GymPulseTheme.extendedColors.chart[3], supporting = "$reps répétitions")
@@ -292,13 +360,7 @@ private fun SummaryContent(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { done.toFloat() / totalSets },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                    color = GymPulseTheme.extendedColors.chart[index % GymPulseTheme.extendedColors.chart.size],
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    drawStopIndicator = {},
-                )
+                HeatBar(done.toFloat() / totalSets)
             }
         }
 
@@ -312,6 +374,14 @@ private fun SummaryContent(
             shape = RoundedCornerShape(18.dp),
         )
         Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun PosterFigure(value: String, label: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface) {
+    Column {
+        Text(value, style = MaterialTheme.typography.headlineSmall.merge(TabularNumbers), color = color, maxLines = 1)
+        Eyebrow(label)
     }
 }
 

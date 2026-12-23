@@ -80,11 +80,28 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gympulse.app.core.designsystem.theme.TabularNumbers
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontStyle
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
+import com.gympulse.app.core.designsystem.theme.Motion
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Main call to action, sized for gloved / sweaty hands during a workout. */
+/**
+ * Main call to action, sized for gloved / sweaty hands during a workout. Without an explicit
+ * [containerColor] it is painted with the heat gradient and a soft top sheen: the one button of the
+ * screen that the eye should find first.
+ */
 @Composable
 fun BigActionButton(
     text: String,
@@ -92,33 +109,64 @@ fun BigActionButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    containerColor: Color = MaterialTheme.colorScheme.primary,
-    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
 ) {
     val haptics = rememberEvoHaptics()
+    val extended = GymPulseTheme.extendedColors
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "button-scale")
-    Button(
-        onClick = {
-            haptics.confirm()
-            onClick()
-        },
-        enabled = enabled,
-        interactionSource = interaction,
+    val scale by animateFloatAsState(if (pressed) 0.965f else 1f, Motion.snappy(), label = "button-scale")
+    val shape = RoundedCornerShape(22.dp)
+    val background: Modifier = when {
+        !enabled -> Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        containerColor == Color.Unspecified -> Modifier.background(Brush.horizontalGradient(extended.heat))
+        else -> Modifier.background(containerColor)
+    }
+    val foreground = when {
+        !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        contentColor != Color.Unspecified -> contentColor
+        containerColor == Color.Unspecified -> extended.onHeat
+        else -> MaterialTheme.colorScheme.onPrimary
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .scale(scale),
-        shape = RoundedCornerShape(20.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = containerColor, contentColor = contentColor),
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+            .scale(scale)
+            .clip(shape)
+            .then(background)
+            .drawWithContent {
+                drawContent()
+                if (enabled) {
+                    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent), endY = size.height * 0.55f))
+                }
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.material3.ripple(color = foreground),
+                enabled = enabled,
+                role = Role.Button,
+            ) {
+                haptics.confirm()
+                onClick()
+            }
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold),
+                color = foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -138,9 +186,10 @@ fun RepeatingIconButton(
     var repeatJob by remember { mutableStateOf<Job?>(null) }
     Box(
         modifier = modifier
-            .size(56.dp)
+            .size(60.dp)
             .clip(CircleShape)
             .background(if (enabled) containerColor else containerColor.copy(alpha = 0.4f))
+            .border(1.dp, GymPulseTheme.extendedColors.hairline, CircleShape)
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
@@ -176,7 +225,10 @@ fun RepeatingIconButton(
     }
 }
 
-/** Value with -/+ controls; tapping the value opens a keyboard entry. */
+/**
+ * Value with -/+ controls; tapping the value opens a keyboard entry. With [onScrub], sliding a finger
+ * sideways on the value changes it step by step with a haptic tick, like turning a dial.
+ */
 @Composable
 fun NumberStepper(
     label: String,
@@ -187,16 +239,53 @@ fun NumberStepper(
     modifier: Modifier = Modifier,
     unit: String? = null,
     enabled: Boolean = true,
+    onScrub: ((Int) -> Unit)? = null,
 ) {
+    val haptics = rememberEvoHaptics()
+    val currentScrub by rememberUpdatedState(onScrub)
+    val density = LocalDensity.current
+    val stepPx = with(density) { 22.dp.toPx() }
+    var scrubbing by remember { mutableStateOf(false) }
+    val valueScale by animateFloatAsState(if (scrubbing) 1.12f else 1f, Motion.bouncy(), label = "scrub-scale")
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label.uppercase(), style = GymPulseTextStyles.Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             RepeatingIconButton(Icons.Rounded.Remove, "Diminuer $label", onDecrement, enabled = enabled)
             Column(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .then(
+                        if (onScrub != null && enabled) {
+                            Modifier.pointerInput(Unit) {
+                                var accumulated = 0f
+                                detectHorizontalDragGestures(
+                                    onDragStart = {
+                                        accumulated = 0f
+                                        scrubbing = true
+                                    },
+                                    onDragEnd = { scrubbing = false },
+                                    onDragCancel = { scrubbing = false },
+                                ) { change, amount ->
+                                    change.consume()
+                                    accumulated += amount
+                                    while (accumulated >= stepPx) {
+                                        accumulated -= stepPx
+                                        currentScrub?.invoke(1)
+                                        haptics.scrub()
+                                    }
+                                    while (accumulated <= -stepPx) {
+                                        accumulated += stepPx
+                                        currentScrub?.invoke(-1)
+                                        haptics.scrub()
+                                    }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Saisir $label", onClick = onValueClick)
                     .padding(vertical = 4.dp)
                     .semantics(mergeDescendants = true) { stateDescription = "$value ${unit.orEmpty()}" },
@@ -207,9 +296,21 @@ fun NumberStepper(
                     style = MaterialTheme.typography.displaySmall.merge(TabularNumbers),
                     maxLines = 1,
                     textAlign = TextAlign.Center,
+                    modifier = Modifier.scale(valueScale),
+                    color = if (scrubbing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 )
-                if (unit != null) {
-                    Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (unit != null || onScrub != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onScrub != null) {
+                            Icon(Icons.Rounded.ChevronLeft, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        }
+                        if (unit != null) {
+                            Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (onScrub != null) {
+                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                        }
+                    }
                 }
             }
             RepeatingIconButton(Icons.Rounded.Add, "Augmenter $label", onIncrement, enabled = enabled)
@@ -305,11 +406,7 @@ fun EvoTopBar(
                 }
             }
         },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour") }
-            }
-        },
+        navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
         scrollBehavior = scrollBehavior,
         colors = TopAppBarDefaults.topAppBarColors(
@@ -319,15 +416,21 @@ fun EvoTopBar(
     )
 }
 
+/** Round back button with a tonal background, easier to spot than a bare arrow. */
+@Composable
+fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.padding(start = 4.dp),
+        colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour") }
+}
+
 @Composable
 fun CenteredTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     CenterAlignedTopAppBar(
         title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Retour") }
-            }
-        },
+        navigationIcon = { if (onBack != null) BackButton(onBack) },
         actions = actions,
         colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
     )
@@ -398,8 +501,9 @@ fun <T> PillSelector(
                     onSelect(option)
                 },
                 shape = CircleShape,
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                border = if (isSelected) null else BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
                 modifier = Modifier
                     .heightIn(min = 40.dp)
                     .semantics { stateDescription = if (isSelected) "Sélectionné" else "Non sélectionné" },

@@ -17,6 +17,9 @@ class EvoHaptics(private val feedback: HapticFeedback, private val enabled: Bool
     fun toggle(on: Boolean) = perform(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
     fun longPress() = perform(HapticFeedbackType.LongPress)
 
+    /** Light, frequent tick for continuous gestures such as scrubbing a value. */
+    fun scrub() = perform(HapticFeedbackType.SegmentFrequentTick)
+
     private fun perform(type: HapticFeedbackType) {
         if (enabled) feedback.performHapticFeedback(type)
     }

@@ -84,7 +84,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.ZoneId
+import com.gympulse.app.domain.stats.WeekActivity
 import javax.inject.Inject
 
 data class ProfileState(
@@ -94,6 +94,7 @@ data class ProfileState(
     val since: Long? = null,
     val streakWeeks: Int = 0,
     val thisWeek: Int = 0,
+    val week: WeekActivity = WeekActivity(),
 )
 
 @HiltViewModel
@@ -103,25 +104,15 @@ class ProfileViewModel @Inject constructor(
     private val time: TimeProvider,
 ) : ViewModel() {
     val state: StateFlow<ProfileState> = combine(preferencesRepository.preferences, workoutRepository.observeHistory()) { prefs, history ->
-        val zone = ZoneId.systemDefault()
-        val now = time.now()
-        val thisWeek = StatsCalculator.weekRange(now, zone)
-        val workoutsThisWeek = history.count { it.startedAt in thisWeek }
-        var weeksAgo = if (workoutsThisWeek > 0) 0L else 1L
-        var streak = 0
-        while (true) {
-            val range = StatsCalculator.weekRange(now, zone, weeksAgo)
-            if (history.none { it.startedAt in range }) break
-            streak++
-            weeksAgo++
-        }
+        val week = WeekActivity.from(history.map { it.startedAt }, time.now())
         ProfileState(
             loading = false,
             preferences = prefs,
             totals = TrainingMath.totals(history),
             since = history.minOfOrNull { it.startedAt },
-            streakWeeks = streak,
-            thisWeek = workoutsThisWeek,
+            streakWeeks = week.streakWeeks,
+            thisWeek = week.workouts,
+            week = week,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileState())
 

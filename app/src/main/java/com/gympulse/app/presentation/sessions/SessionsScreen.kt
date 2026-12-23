@@ -68,10 +68,22 @@ import com.gympulse.app.domain.location.Compatibility
 import com.gympulse.app.presentation.common.LocationSelectorChip
 import com.gympulse.app.presentation.common.SessionCard
 import com.gympulse.app.presentation.exercises.ExerciseLibraryContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import com.gympulse.app.core.designsystem.components.ScreenHeader
+import com.gympulse.app.core.designsystem.components.SegmentedControl
+import com.gympulse.app.presentation.programs.ProgramsContent
+import com.gympulse.app.presentation.programs.ProgramsViewModel
 import com.gympulse.app.presentation.exercises.ExerciseLibraryViewModel
 
+/**
+ * Everything the user plans, in one place: sessions, programs (cycles of sessions) and the exercise
+ * library, switched with a segmented control. The creation button follows the selected segment.
+ */
 @Composable
 fun SessionsScreen(
+    onOpenProgram: (Long) -> Unit,
+    onCreateProgram: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onCreateSession: () -> Unit,
     onStartWorkout: (Long) -> Unit,
@@ -80,52 +92,83 @@ fun SessionsScreen(
     onManageLocations: () -> Unit,
     viewModel: SessionsViewModel = hiltViewModel(),
     libraryViewModel: ExerciseLibraryViewModel = hiltViewModel(),
+    programsViewModel: ProgramsViewModel = hiltViewModel(),
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val libraryState by libraryViewModel.state.collectAsStateWithLifecycle()
+    val programsState by programsViewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(
         floatingActionButton = {
-            AnimatedContent(tab, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "fab") { current ->
+            AnimatedContent(tab, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.9f)) togetherWith fadeOut() }, label = "fab") { current ->
                 ExtendedFloatingActionButton(
-                    onClick = if (current == 0) onCreateSession else onCreateExercise,
+                    onClick = when (current) {
+                        0 -> onCreateSession
+                        1 -> onCreateProgram
+                        else -> onCreateExercise
+                    },
                     icon = { Icon(Icons.Rounded.Add, null) },
-                    text = { Text(if (current == 0) "Nouvelle séance" else "Nouvel exercice") },
+                    text = {
+                        Text(
+                            when (current) {
+                                0 -> "Nouvelle séance"
+                                1 -> "Nouveau programme"
+                                else -> "Nouvel exercice"
+                            },
+                        )
+                    },
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 )
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Séances", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-                    LocationSelectorChip(onManageLocations = onManageLocations)
+            ScreenHeader(
+                title = "Séances",
+                eyebrow = "Planifier",
+                trailing = { LocationSelectorChip(onManageLocations = onManageLocations) },
+            )
+            SegmentedControl(
+                options = listOf("Séances ${state.totalCount}", "Programmes ${programsState.items.size}", "Exercices ${libraryState.totalCount}"),
+                selectedIndex = tab,
+                onSelect = { tab = it },
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val forward = targetState > initialState
+                    (fadeIn() + slideInHorizontally { if (forward) it / 10 else -it / 10 }) togetherWith fadeOut()
+                },
+                label = "plans-tab",
+            ) { current ->
+                when (current) {
+                    0 -> SessionsList(
+                        state = state,
+                        onFilter = viewModel::setFilter,
+                        onOpenSession = onOpenSession,
+                        onStartWorkout = onStartWorkout,
+                        onToggleFavorite = { viewModel.toggleFavorite(it) },
+                        onCreateSession = onCreateSession,
+                        onReorder = viewModel::setReordering,
+                        onSaveOrder = viewModel::saveOrder,
+                    )
+                    1 -> ProgramsContent(
+                        state = programsState,
+                        onOpenProgram = onOpenProgram,
+                        onCreateProgram = onCreateProgram,
+                        onStartWorkout = onStartWorkout,
+                    )
+                    else -> ExerciseLibraryContent(
+                        state = libraryState,
+                        viewModel = libraryViewModel,
+                        onExerciseClick = { onOpenExercise(it.id) },
+                        onCreateExercise = onCreateExercise,
+                    )
                 }
-            }
-            PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background, modifier = Modifier.padding(top = 8.dp)) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Mes séances (${state.totalCount})") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Exercices (${libraryState.totalCount})") })
-            }
-            Spacer(Modifier.height(12.dp))
-            if (tab == 0) {
-                SessionsList(
-                    state = state,
-                    onFilter = viewModel::setFilter,
-                    onOpenSession = onOpenSession,
-                    onStartWorkout = onStartWorkout,
-                    onToggleFavorite = { viewModel.toggleFavorite(it) },
-                    onCreateSession = onCreateSession,
-                    onReorder = viewModel::setReordering,
-                    onSaveOrder = viewModel::saveOrder,
-                )
-            } else {
-                ExerciseLibraryContent(
-                    state = libraryState,
-                    viewModel = libraryViewModel,
-                    onExerciseClick = { onOpenExercise(it.id) },
-                    onCreateExercise = onCreateExercise,
-                )
             }
         }
     }

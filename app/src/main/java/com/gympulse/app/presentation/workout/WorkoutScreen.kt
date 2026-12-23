@@ -2,6 +2,28 @@ package com.gympulse.app.presentation.workout
 
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.GradientCard
+import com.gympulse.app.core.designsystem.components.LiveDot
+import com.gympulse.app.core.designsystem.components.SlantTag
+import com.gympulse.app.core.designsystem.components.ambientGlow
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
+import com.gympulse.app.core.designsystem.theme.Motion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -167,8 +189,34 @@ private fun WorkoutContent(
         if (allDone) onFinish(execution.id) else showFinishConfirm = true
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val extended = GymPulseTheme.extendedColors
+    val reduceMotion = GymPulseTheme.reduceMotion
+    val resting = execution.rest != null && !restJustFinished && !execution.rest.isFinished(time.value)
+    val ambient = when {
+        execution.isPaused -> listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.tertiary)
+        resting -> extended.glacier
+        allDone -> listOf(extended.record, extended.heat.first())
+        else -> extended.heat
+    }
+    // A short burst of light rises from the button every time a set is recorded.
+    val flash = remember { Animatable(0f) }
+    var lastCompleted by remember { mutableIntStateOf(execution.completedSetCount) }
+    LaunchedEffect(execution.completedSetCount) {
+        if (execution.completedSetCount > lastCompleted && !reduceMotion) {
+            flash.snapTo(1f)
+            flash.animateTo(0f, tween(900))
+        }
+        lastCompleted = execution.completedSetCount
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .ambientGlow(ambient, intensity = if (extended.isDark) 0.75f else 0.45f, breathing = resting),
+    ) {
         Scaffold(
+            containerColor = Color.Transparent,
             topBar = {
                 WorkoutTopBar(
                     execution = execution,
@@ -183,12 +231,16 @@ private fun WorkoutContent(
                 )
             },
             bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background))),
+                ) {
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 12.dp),
                     ) {
                         when {
                             allDone && set?.isCompleted != false -> BigActionButton(
@@ -215,9 +267,10 @@ private fun WorkoutContent(
                 }
             },
         ) { padding ->
+            // Content scrolls under the translucent bottom bar instead of being cut above it.
             Column(
                 Modifier
-                    .padding(padding)
+                    .padding(top = padding.calculateTopPadding())
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp),
@@ -303,8 +356,24 @@ private fun WorkoutContent(
                     }
                 }
                 UpNext(execution, onOpen = { viewModel.goToExercise(it) }, onOpenPlan = { showPlan = true })
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(padding.calculateBottomPadding() + 8.dp))
             }
+        }
+
+        if (flash.value > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawRect(
+                            Brush.radialGradient(
+                                listOf(extended.heat.last().copy(alpha = 0.45f * flash.value), Color.Transparent),
+                                center = Offset(size.width / 2, size.height),
+                                radius = size.height * (0.4f + 0.6f * (1f - flash.value)),
+                            ),
+                        )
+                    },
+            )
         }
 
         if (execution.isPaused) {
@@ -398,38 +467,41 @@ private fun WorkoutTopBar(
     onAbandon: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val tonal = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.8f))
     Row(
         Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onMinimize) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Réduire la séance") }
-        Column(Modifier.weight(1f)) {
-            Text(
-                execution.sessionName,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        IconButton(onClick = onMinimize, colors = tonal) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Réduire la séance") }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LiveDot(
+                    color = if (execution.isPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                    size = 6.dp,
+                    animated = !execution.isPaused,
+                )
+                Eyebrow(execution.sessionName)
+            }
             Text(
                 Formatters.clock(execution.elapsedMs(time.value)),
-                style = MaterialTheme.typography.headlineSmall.merge(TabularNumbers),
-                fontWeight = FontWeight.ExtraBold,
+                style = MaterialTheme.typography.headlineMedium.merge(TabularNumbers),
             )
         }
-        IconButton(onClick = onTogglePause) {
+        IconButton(onClick = onTogglePause, colors = tonal) {
             Icon(
                 if (execution.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                 contentDescription = if (execution.isPaused) "Reprendre la séance" else "Mettre en pause",
             )
         }
-        IconButton(onClick = onOpenPlan) { Icon(Icons.AutoMirrored.Rounded.ListAlt, contentDescription = "Plan de la séance") }
+        Spacer(Modifier.width(6.dp))
+        IconButton(onClick = onOpenPlan, colors = tonal) { Icon(Icons.AutoMirrored.Rounded.ListAlt, contentDescription = "Plan de la séance") }
+        Spacer(Modifier.width(6.dp))
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "Plus d'actions") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            IconButton(onClick = { menu = true }, colors = tonal) { Icon(Icons.Rounded.MoreVert, contentDescription = "Plus d'actions") }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(20.dp)) {
                 DropdownMenuItem(
                     text = { Text("Ajouter une série") },
                     leadingIcon = { Icon(Icons.Rounded.Add, null) },
@@ -461,10 +533,11 @@ private fun WorkoutTopBar(
     }
 }
 
+/** One segment per exercise, filled with its completed sets: the shape of the whole workout at a glance. */
 @Composable
 private fun ProgressHeader(execution: WorkoutExecution) {
-    val progress by animateFloatAsState(execution.progress, label = "workout-progress")
-    Column {
+    val extended = GymPulseTheme.extendedColors
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Exercice ${execution.currentExerciseIndex + 1}/${execution.exercises.size}",
@@ -474,41 +547,82 @@ private fun ProgressHeader(execution: WorkoutExecution) {
             Spacer(Modifier.weight(1f))
             Text(
                 "${execution.completedSetCount}/${execution.totalSets} séries",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.merge(TabularNumbers),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.height(8.dp))
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            drawStopIndicator = {},
-        )
+        Row(Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            execution.exercises.forEachIndexed { index, exercise ->
+                val fraction by animateFloatAsState(
+                    exercise.completedSets.size.toFloat() / exercise.sets.size.coerceAtLeast(1),
+                    Motion.gentle(),
+                    label = "segment-$index",
+                )
+                val current = index == execution.currentExerciseIndex
+                Box(
+                    Modifier
+                        .weight(exercise.sets.size.coerceAtLeast(1).toFloat())
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(
+                            if (current) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(fraction)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(
+                                if (exercise.status == ExerciseStatus.SKIPPED) Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.outline))
+                                else Brush.horizontalGradient(extended.heat),
+                            ),
+                    )
+                }
+            }
+        }
     }
 }
 
+/** The stage: the exercise artwork, its name in large type and the set being performed. */
 @Composable
 private fun ExerciseHeader(execution: WorkoutExecution, onResumeSkipped: () -> Unit) {
     val exercise = execution.currentExercise ?: return
-    EvoCard(contentPadding = PaddingValues(16.dp)) {
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ExerciseImage(exercise.imageUri, size = 84.dp, shape = RoundedCornerShape(20.dp), contentDescription = exercise.name)
+            ExerciseImage(
+                exercise.imageUri,
+                size = 92.dp,
+                shape = RoundedCornerShape(28.dp),
+                contentDescription = exercise.name,
+                modifier = Modifier.border(1.dp, GymPulseTheme.extendedColors.hairline, RoundedCornerShape(28.dp)),
+            )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                AnimatedContent(exercise.name, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "exercise-name") { name ->
-                    Text(name, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Série ${execution.currentSetIndex + 1}/${exercise.sets.size}" +
-                        (exercise.muscleGroups.takeIf { it.isNotEmpty() }?.let { " · " + it.take(2).joinToString { m -> m.label } } ?: ""),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SlantTag(
+                    "Série ${execution.currentSetIndex + 1}/${exercise.sets.size}",
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
                 )
+                Spacer(Modifier.height(6.dp))
+                AnimatedContent(
+                    exercise.name,
+                    transitionSpec = { (fadeIn() + slideInVertically { it / 3 }) togetherWith (fadeOut() + slideOutVertically { -it / 3 }) },
+                    label = "exercise-name",
+                ) { name ->
+                    Text(name, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                exercise.muscleGroups.takeIf { it.isNotEmpty() }?.let { muscles ->
+                    Text(
+                        muscles.take(3).joinToString(" · ") { it.label },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (exercise.loadMode == LoadMode.PER_IMPLEMENT) {
                     Spacer(Modifier.height(6.dp))
                     Pill("Charge par haltère")
@@ -517,7 +631,16 @@ private fun ExerciseHeader(execution: WorkoutExecution, onResumeSkipped: () -> U
         }
         if (exercise.notes.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
-            Text(exercise.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                exercise.notes,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.7f))
+                    .padding(12.dp),
+            )
         }
         if (exercise.status == ExerciseStatus.SKIPPED) {
             Spacer(Modifier.height(12.dp))
@@ -529,17 +652,20 @@ private fun ExerciseHeader(execution: WorkoutExecution, onResumeSkipped: () -> U
 @Composable
 private fun CompletionCard(execution: WorkoutExecution, time: State<Long>) {
     val record = GymPulseTheme.extendedColors.record
-    EvoCard(contentPadding = PaddingValues(24.dp)) {
+    val scale = remember { Animatable(0.5f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f, Motion.bouncy()) }
+    GradientCard(contentPadding = PaddingValues(24.dp), glow = listOf(record, record, GymPulseTheme.extendedColors.heat.first())) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(record.copy(alpha = 0.16f)),
+                    .scale(scale.value)
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(record, GymPulseTheme.extendedColors.heat.first()))),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.EmojiEvents, null, tint = record, modifier = Modifier.size(40.dp)) }
+            ) { Icon(Icons.Rounded.EmojiEvents, null, tint = GymPulseTheme.extendedColors.onHeat, modifier = Modifier.size(44.dp)) }
             Spacer(Modifier.height(16.dp))
-            Text("Toutes les séries sont terminées !", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text("Toutes les séries sont terminées !", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(
                 "${execution.completedSetCount} séries en ${Formatters.duration(execution.elapsedMs(time.value))}. " +
@@ -557,7 +683,8 @@ private fun PausedOverlay(execution: WorkoutExecution, time: State<Long>, onResu
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.94f))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f))
+            .ambientGlow(listOf(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.secondary), intensity = 0.6f, breathing = true)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
         contentAlignment = Alignment.Center,
     ) {
@@ -567,13 +694,12 @@ private fun PausedOverlay(execution: WorkoutExecution, time: State<Long>, onResu
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(Icons.Rounded.Pause, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(56.dp))
-            Spacer(Modifier.height(12.dp))
+            SlantTag("Pause", icon = Icons.Rounded.Pause, containerColor = MaterialTheme.colorScheme.tertiary, contentColor = MaterialTheme.colorScheme.onTertiary)
+            Spacer(Modifier.height(16.dp))
             Text("Séance en pause", style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(4.dp))
             Text(
                 Formatters.clock(execution.elapsedMs(time.value)),
-                style = MaterialTheme.typography.displayMedium.merge(TabularNumbers),
+                style = GymPulseTextStyles.Scoreboard,
             )
             Text(
                 "Le chronomètre et le repos sont figés.",
@@ -583,7 +709,7 @@ private fun PausedOverlay(execution: WorkoutExecution, time: State<Long>, onResu
             Spacer(Modifier.height(32.dp))
             BigActionButton("Reprendre", onClick = onResume, icon = Icons.Rounded.PlayArrow)
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onFinish, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Terminer la séance") }
+            OutlinedButton(onClick = onFinish, modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(20.dp)) { Text("Terminer la séance") }
         }
     }
 }

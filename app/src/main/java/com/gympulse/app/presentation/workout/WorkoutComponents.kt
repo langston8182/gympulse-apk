@@ -1,6 +1,12 @@
 package com.gympulse.app.presentation.workout
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextAlign
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,6 +108,11 @@ internal fun nextEffortLabel(execution: WorkoutExecution, unit: WeightUnit): Str
     return "${exercise.name} · Série ${execution.currentSetIndex + 1}/${exercise.sets.size} · ${SetFormat.executedTarget(set, exercise.type, unit)}"
 }
 
+/**
+ * The rest, as the hero of the screen: a cool ring counting down (the whole screen breathes slowly in the
+ * same colour), quick adjustments and the next effort. When the rest is over, the ring turns warm and
+ * invites to go.
+ */
 @Composable
 internal fun RestPanel(
     rest: RestTimer,
@@ -111,82 +122,93 @@ internal fun RestPanel(
     onSkip: () -> Unit,
     onExtend: (Int) -> Unit,
 ) {
-    val restColor = GymPulseTheme.extendedColors.rest
+    val extended = GymPulseTheme.extendedColors
+    val restColor = extended.rest
     val ready = rest.isFinished(time.value) || justFinished
     val haptics = rememberEvoHaptics()
     LaunchedEffect(ready) { if (ready) haptics.confirm() }
-    val border by animateColorAsState(if (ready) MaterialTheme.colorScheme.primary else restColor.copy(alpha = 0.4f), label = "rest-border")
+    val border by animateColorAsState(if (ready) MaterialTheme.colorScheme.primary else restColor.copy(alpha = 0.45f), label = "rest-border")
     EvoCard(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
         border = BorderStroke(1.5.dp, border),
+        shape = RoundedCornerShape(30.dp),
         contentPadding = PaddingValues(20.dp),
     ) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            AnimatedContent(ready, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "rest-state") { isReady ->
+            AnimatedContent(ready, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.9f)) togetherWith fadeOut() }, label = "rest-state") { isReady ->
                 if (isReady) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ProgressRing(progress = 1f, size = 168.dp, strokeWidth = 12.dp, color = MaterialTheme.colorScheme.primary) {
-                            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(64.dp))
+                        ProgressRing(progress = 1f, size = 180.dp, strokeWidth = 12.dp) {
+                            Icon(Icons.Rounded.Bolt, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(72.dp))
                         }
                         Spacer(Modifier.height(12.dp))
-                        Text("Série suivante prête !", style = MaterialTheme.typography.titleLarge)
+                        Text("Série suivante prête !", style = MaterialTheme.typography.headlineSmall)
                     }
                 } else {
                     val remaining = rest.remainingMs(time.value)
                     val total = (rest.totalSeconds * 1000L).coerceAtLeast(1)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ProgressRing(
-                            progress = remaining.toFloat() / total,
-                            size = 200.dp,
-                            strokeWidth = 14.dp,
-                            color = restColor,
-                            animate = false,
-                            modifier = Modifier.semantics { contentDescription = "Repos, ${Formatters.countdown(remaining)} restantes" },
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("REPOS", style = MaterialTheme.typography.labelLarge, color = restColor)
-                                Text(
-                                    Formatters.countdown(remaining),
-                                    style = MaterialTheme.typography.displayMedium.merge(TabularNumbers),
-                                    fontWeight = FontWeight.Black,
-                                )
-                                if (rest.isPaused) Text("En pause", style = MaterialTheme.typography.labelMedium)
-                            }
+                    ProgressRing(
+                        progress = remaining.toFloat() / total,
+                        size = 228.dp,
+                        strokeWidth = 14.dp,
+                        gradient = extended.glacier,
+                        animate = false,
+                        modifier = Modifier.semantics { contentDescription = "Repos, ${Formatters.countdown(remaining)} restantes" },
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Eyebrow("Repos", color = restColor)
+                            Text(
+                                Formatters.countdown(remaining),
+                                style = MaterialTheme.typography.displayLarge.merge(TabularNumbers),
+                            )
+                            if (rest.isPaused) Text("En pause", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { onExtend(15) }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("+15 s") }
-                OutlinedButton(onClick = { onExtend(30) }, modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text("+30 s") }
+                OutlinedButton(
+                    onClick = { onExtend(15) },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) { Text("+15 s", style = MaterialTheme.typography.titleMedium) }
+                OutlinedButton(
+                    onClick = { onExtend(30) },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                ) { Text("+30 s", style = MaterialTheme.typography.titleMedium) }
                 Button(
                     onClick = onSkip,
-                    modifier = Modifier.weight(1.4f).heightIn(min = 52.dp),
+                    modifier = Modifier.weight(1.4f).heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (ready) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                        containerColor = if (ready) MaterialTheme.colorScheme.primary else restColor,
+                        contentColor = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary,
                     ),
                 ) {
                     Icon(if (ready) Icons.Rounded.Check else Icons.Rounded.SkipNext, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (ready) "C'est parti" else "Passer", maxLines = 1, softWrap = false)
+                    Text(if (ready) "C'est parti" else "Passer", maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(Modifier.height(14.dp))
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                    .padding(12.dp),
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Prochain effort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Eyebrow("Prochain effort")
                     Text(nextLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -242,11 +264,15 @@ private fun SetChip(
 ) {
     val success = GymPulseTheme.extendedColors.success
     val container = when {
-        current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-        set.isCompleted -> success.copy(alpha = 0.10f)
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+        current -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        set.isCompleted -> success.copy(alpha = 0.12f)
+        else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f)
     }
-    val borderColor = if (current) MaterialTheme.colorScheme.primary else Color.Transparent
+    val borderColor = when {
+        current -> MaterialTheme.colorScheme.primary
+        set.isCompleted -> success.copy(alpha = 0.35f)
+        else -> GymPulseTheme.extendedColors.hairline
+    }
     val label = when {
         set.isCompleted -> SetFormat.executedActual(set, exercise.type, unit)
         set.status == com.gympulse.app.domain.model.SetStatus.SKIPPED -> "Passée"
@@ -256,9 +282,9 @@ private fun SetChip(
         Modifier
             .widthIn(min = 84.dp)
             .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(container)
-            .border(1.5.dp, borderColor, RoundedCornerShape(16.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(18.dp))
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
@@ -282,7 +308,7 @@ private fun SetChip(
                 Text("+", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.tertiary)
             }
         }
-        Text(label, style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), maxLines = 1)
     }
 }
 
@@ -316,13 +342,18 @@ internal fun TargetCard(
 private fun InfoBlock(title: String, value: String, modifier: Modifier, accent: Color, supporting: String? = null) {
     Column(
         modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f))
+            .border(1.dp, GymPulseTheme.extendedColors.hairline, RoundedCornerShape(20.dp))
             .padding(14.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.labelMedium, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.height(4.dp))
-        Text(value, style = MaterialTheme.typography.titleMedium.merge(TabularNumbers), fontWeight = FontWeight.Bold, maxLines = 2)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(6.dp))
+            Text(title.uppercase(), style = GymPulseTextStyles.Eyebrow, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(value, style = MaterialTheme.typography.titleLarge.merge(TabularNumbers), maxLines = 2)
         if (supporting != null) {
             Spacer(Modifier.height(2.dp))
             Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -346,16 +377,21 @@ internal fun RepetitionInputs(
     val isBodyweightBased = exercise.equipment.any { it == Equipment.PULL_UP_BAR || it == Equipment.DIP_STATION || it == Equipment.BODYWEIGHT }
     val weightLabel = if (isBodyweightBased) "Lest" else "Charge"
     val weightText = draft.weightKg?.let { Formatters.weightValue(it, unit) } ?: "0"
-    EvoCard(contentPadding = PaddingValues(16.dp)) {
+    EvoCard(
+        contentPadding = PaddingValues(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
+        shape = RoundedCornerShape(28.dp),
+    ) {
         NumberStepper(
             label = "Répétitions",
             value = draft.repetitions.toString(),
             onDecrement = { onAdjustReps(-1) },
             onIncrement = { onAdjustReps(1) },
             onValueClick = { editReps = true },
+            onScrub = onAdjustReps,
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outlineVariant)
         NumberStepper(
             label = weightLabel,
             value = weightText,
@@ -363,7 +399,15 @@ internal fun RepetitionInputs(
             onDecrement = { onAdjustWeight(-1) },
             onIncrement = { onAdjustWeight(1) },
             onValueClick = { editWeight = true },
+            onScrub = onAdjustWeight,
             modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "Glissez sur un chiffre pour l'ajuster, touchez-le pour le saisir.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
     }
     if (editReps) {
@@ -416,20 +460,19 @@ internal fun DurationPanel(
     var editDuration by remember { mutableStateOf(false) }
     LaunchedEffect(reached, set.order) { if (reached && timer != null) haptics.confirm() }
 
-    EvoCard(contentPadding = PaddingValues(20.dp)) {
+    EvoCard(contentPadding = PaddingValues(20.dp), color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f), shape = RoundedCornerShape(28.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             ProgressRing(
                 progress = (elapsed.toFloat() / targetMs).coerceAtMost(1f),
-                size = 200.dp,
-                color = if (reached) success else MaterialTheme.colorScheme.primary,
+                size = 220.dp,
+                color = if (reached) success else Color.Unspecified,
                 animate = false,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.Timelapse, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                     Text(
                         if (reached) "+" + Formatters.clock(elapsed - targetMs) else Formatters.countdown(targetMs - elapsed),
-                        style = MaterialTheme.typography.displayMedium.merge(TabularNumbers),
-                        fontWeight = FontWeight.Black,
+                        style = MaterialTheme.typography.displayLarge.merge(TabularNumbers),
                         color = if (reached) success else MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
@@ -508,8 +551,9 @@ private fun NeighbourCard(title: String, exercise: ExecutedExercise?, modifier: 
     Surface(
         onClick = onClick,
         enabled = exercise != null,
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
         modifier = modifier,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -518,7 +562,7 @@ private fun NeighbourCard(title: String, exercise: ExecutedExercise?, modifier: 
                 Spacer(Modifier.width(10.dp))
             }
             Column {
-                Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Eyebrow(title)
                 Text(
                     exercise?.name ?: "—",
                     style = MaterialTheme.typography.bodyMedium,

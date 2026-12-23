@@ -17,9 +17,9 @@ import com.gympulse.app.domain.model.ThemeMode
 val GymPulseShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(34.dp),
 )
 
 @Composable
@@ -34,14 +34,28 @@ fun GymPulseTheme(
         ThemeMode.LIGHT -> false
     }
     val context = LocalContext.current
+    val dynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dynamic -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkColors
         else -> LightColors
     }
-    val extended = if (dark) DarkExtendedColors else LightExtendedColors
-    CompositionLocalProvider(LocalExtendedColors provides extended) {
+    val base = if (dark) DarkExtendedColors else LightExtendedColors
+    // With Material You, the signature gradients follow the wallpaper too, so that the app stays coherent.
+    val extended = if (dynamic) {
+        base.copy(
+            heat = listOf(colorScheme.primary, colorScheme.primary, colorScheme.tertiary),
+            onHeat = colorScheme.onPrimary,
+            glacier = listOf(colorScheme.secondary, colorScheme.secondary, colorScheme.tertiary),
+            rest = colorScheme.secondary,
+        )
+    } else {
+        base
+    }
+    CompositionLocalProvider(
+        LocalExtendedColors provides extended,
+        LocalReduceMotion provides rememberSystemReduceMotion(),
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = GymPulseTypography,
@@ -56,4 +70,9 @@ object GymPulseTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalExtendedColors.current
+
+    val reduceMotion: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalReduceMotion.current
 }
