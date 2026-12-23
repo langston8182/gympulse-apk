@@ -1,6 +1,23 @@
 package com.gympulse.app.presentation.home
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -128,22 +145,7 @@ fun HomeScreen(
         ) {
             item(key = "header") {
                 Column(Modifier.statusBarsPadding()) {
-                    Eyebrow(Formatters.fullDate(System.currentTimeMillis()))
-                    Spacer(Modifier.height(6.dp))
-                    val name = state.preferences.userName.trim().takeIf { it.isNotBlank() }
-                    Text(
-                        Formatters.greeting() + if (name != null) "," else "",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = if (name != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (name != null) {
-                        Text(
-                            name,
-                            style = MaterialTheme.typography.displayMedium.copy(brush = Brush.horizontalGradient(extended.heat)),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    HomeHeroArt(date = Formatters.fullDate(System.currentTimeMillis()))
                     Spacer(Modifier.height(12.dp))
                     LocationSelectorChip(onManageLocations = onManageLocations)
                 }
@@ -223,6 +225,104 @@ fun HomeScreen(
                 }
                 item(key = "progress-link") { ProgressLinkCard(onOpenProgress) }
             }
+        }
+    }
+}
+
+/**
+ * Hero illustration of the Today screen, drawn in code so that it follows the theme: a heat sun rising behind
+ * a barbell, crossed by the GymPulse heartbeat line. Purely decorative for screen readers, except the date.
+ */
+@Composable
+private fun HomeHeroArt(date: String) {
+    val extended = GymPulseTheme.extendedColors
+    val dark = extended.isDark
+    val sky = if (dark) listOf(Color(0xFF2A1309), Color(0xFF17101A), Color(0xFF0C0B0E)) else listOf(Color(0xFFFFE3D3), Color(0xFFFFF1E4), Color(0xFFFFFFFF))
+    val ink = if (dark) Color(0xFF0C0B0E) else Color(0xFF1C1A20)
+    val line = if (dark) Color(0xFFF3F1EE) else Color(0xFF1C1A20)
+    val heat = extended.heat
+    val reduce = GymPulseTheme.reduceMotion
+    val transition = rememberInfiniteTransition(label = "hero")
+    val glow by transition.animateFloat(0.85f, 1f, infiniteRepeatable(tween(Motion.BREATH_MS / 2), RepeatMode.Reverse), label = "hero-glow")
+    val level = if (reduce) 1f else glow
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(210.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(Brush.verticalGradient(sky))
+            .border(1.dp, extended.hairline, RoundedCornerShape(30.dp)),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val horizon = h * 0.70f
+            val sun = Offset(w * 0.70f, horizon)
+            val radius = h * 0.40f
+            // Halo and sun.
+            drawCircle(Brush.radialGradient(listOf(heat[1].copy(alpha = 0.45f * level), Color.Transparent), center = sun, radius = radius * 2.1f), radius * 2.1f, sun)
+            drawCircle(Brush.verticalGradient(listOf(heat.last(), heat[1], heat.first()), startY = sun.y - radius, endY = sun.y), radius, sun)
+            // Horizontal slits across the sun, a retro "speed" motif, cut in the sky colour and kept inside the disc.
+            val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(sun, radius)) }
+            clipPath(disc) {
+                for (i in 0 until 5) {
+                    val y = sun.y - radius * (0.10f + i * 0.17f)
+                    val thickness = radius * (0.10f - i * 0.018f)
+                    if (thickness > 0f) drawRect(Brush.verticalGradient(sky, startY = 0f, endY = h), topLeft = Offset(sun.x - radius, y - thickness / 2), size = Size(radius * 2, thickness))
+                }
+            }
+            // Ground.
+            drawRect(Brush.verticalGradient(listOf(ink.copy(alpha = if (dark) 0.95f else 0.08f), ink.copy(alpha = if (dark) 1f else 0.04f)), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
+            // Perspective grid on the ground.
+            val gridColor = heat.first().copy(alpha = if (dark) 0.35f else 0.25f)
+            for (i in -6..6) {
+                drawLine(gridColor, Offset(sun.x + i * w * 0.05f, horizon), Offset(sun.x + i * w * 0.32f, h), strokeWidth = 1.2f)
+            }
+            var gy = horizon + 6f
+            var step = 6f
+            while (gy < h) {
+                drawLine(gridColor, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
+                step *= 1.55f
+                gy += step
+            }
+            // Barbell silhouette resting on the horizon.
+            val barY = horizon - h * 0.11f
+            val barLeft = w * 0.46f
+            val barRight = w * 0.94f
+            drawRoundRect(ink, Offset(barLeft, barY - 4f), Size(barRight - barLeft, 8f), CornerRadius(4f))
+            fun plates(x: Float, direction: Float) {
+                listOf(0.22f to 0.035f, 0.17f to 0.028f, 0.12f to 0.022f).fold(x) { acc, (height, width) ->
+                    val pw = w * width
+                    val ph = h * height
+                    val left = if (direction > 0) acc else acc - pw
+                    drawRoundRect(ink, Offset(left, barY - ph / 2), Size(pw - 3f, ph), CornerRadius(6f))
+                    acc + direction * pw
+                }
+            }
+            plates(barLeft + w * 0.03f, 1f)
+            plates(barRight - w * 0.03f, -1f)
+            // Heartbeat line.
+            val pulse = Path().apply {
+                val y = h * 0.60f
+                moveTo(0f, y)
+                lineTo(w * 0.14f, y)
+                lineTo(w * 0.18f, y - h * 0.08f)
+                lineTo(w * 0.22f, y + h * 0.10f)
+                lineTo(w * 0.27f, y - h * 0.20f)
+                lineTo(w * 0.31f, y)
+                lineTo(w * 0.40f, y)
+            }
+            drawPath(pulse, line.copy(alpha = 0.9f), style = Stroke(width = 4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(heat.first(), 6f, Offset(w * 0.40f, h * 0.60f))
+            drawCircle(heat.first().copy(alpha = 0.3f * level), 14f, Offset(w * 0.40f, h * 0.60f))
+        }
+        Column(Modifier.align(Alignment.TopStart).padding(20.dp)) {
+            Eyebrow(date, color = if (dark) Color(0xFFF3F1EE).copy(alpha = 0.8f) else Color(0xFF1C1A20).copy(alpha = 0.75f))
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "GYMPULSE",
+                style = MaterialTheme.typography.headlineSmall.copy(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black, brush = Brush.horizontalGradient(heat)),
+            )
         }
     }
 }
