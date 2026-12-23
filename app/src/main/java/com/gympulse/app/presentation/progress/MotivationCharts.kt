@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -105,7 +106,19 @@ fun ActivityHeatmap(calendar: ActivityCalendar, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).horizontalScroll(scroll)) {
+            val fade = MaterialTheme.colorScheme.surfaceContainer
+            // Weeks scrolled out on the left fade away instead of being cut sharply (and month labels with them).
+            Box(
+                Modifier
+                    .weight(1f)
+                    .drawWithContent {
+                        drawContent()
+                        if (scroll.value > 0) {
+                            drawRect(Brush.horizontalGradient(listOf(fade, fade.copy(alpha = 0f)), endX = 28.dp.toPx()), size = Size(28.dp.toPx(), size.height))
+                        }
+                    }
+                    .horizontalScroll(scroll),
+            ) {
                 Canvas(
                     Modifier
                         .width((CELL + GAP) * weeks)
@@ -127,7 +140,8 @@ fun ActivityHeatmap(calendar: ActivityCalendar, modifier: Modifier = Modifier) {
                     calendar.weeks.forEachIndexed { week, days ->
                         val monday = calendar.dateAt(week, 0)
                         // Labels mark where a month starts; the first column has no room for one.
-                        if (week > 0 && monday.month != calendar.dateAt(week - 1, 0).month) {
+                        // Skipped when the label would start in the scrolled-out part ("…ût").
+                        if (week > 0 && monday.month != calendar.dateAt(week - 1, 0).month && week * step >= scroll.value) {
                             drawText(measurer, monthFormatter.format(monday).trimEnd('.'), Offset(week * step, 0f), labelStyle)
                         }
                         days.forEachIndexed { day, count ->
