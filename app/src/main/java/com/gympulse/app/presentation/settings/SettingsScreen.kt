@@ -1,6 +1,13 @@
 package com.gympulse.app.presentation.settings
 
 import android.Manifest
+import android.net.Uri
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Schedule
+import com.gympulse.app.data.health.HealthConnectAvailability
+import com.gympulse.app.data.health.HealthConnectExporter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -30,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -145,6 +153,7 @@ class SettingsViewModel @Inject constructor(
     private val database: GymPulseDatabase,
     private val api: GymPulseApi,
     private val auth: AuthProvider,
+    val healthConnect: HealthConnectExporter,
 ) : ViewModel() {
     /** Shown on non-production builds: the id the API stores the data under. */
     val apiUserId: String? get() = auth.userId()
@@ -209,6 +218,11 @@ class SettingsViewModel @Inject constructor(
     fun setKeepScreenOn(enabled: Boolean) = launch { preferences.setKeepScreenOn(enabled) }
     fun setVolumeKeysControlRest(enabled: Boolean) = launch { preferences.setVolumeKeysControlRest(enabled) }
     fun setGuidedBreathing(enabled: Boolean) = launch { preferences.setGuidedBreathing(enabled) }
+
+    fun setReminder(enabled: Boolean, days: Set<Int>, hour: Int, minute: Int) = launch { preferences.setReminder(enabled, days, hour, minute) }
+
+    /** Turning the export on starts from now: past workouts are not sent without being asked. */
+    fun setHealthConnect(enabled: Boolean) = launch { preferences.setHealthConnect(enabled, System.currentTimeMillis()) }
     fun setWeeklyGoal(goal: Int) = launch { preferences.setWeeklyGoal(goal) }
 
     fun setAutoDetect(enabled: Boolean) = launch {
@@ -256,6 +270,20 @@ fun SettingsScreen(
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         resumeTick++
         if (it.values.any { granted -> granted }) viewModel.setAutoDetect(true)
+    }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var healthMessage by remember { mutableStateOf<String?>(null) }
+    val reminderNotificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        resumeTick++
+        if (granted) viewModel.setReminder(true, prefs.reminderDays, prefs.reminderHour, prefs.reminderMinute)
+    }
+    val healthLauncher = rememberLauncherForActivityResult(viewModel.healthConnect.requestPermissionContract()) { granted ->
+        if (granted.containsAll(viewModel.healthConnect.permissions)) {
+            healthMessage = null
+            viewModel.setHealthConnect(true)
+        } else {
+            healthMessage = "Autorisation refusée : les séances ne sont pas envoyées à Health Connect."
+        }
     }
     var confirmDeleteDemo by remember { mutableStateOf(false) }
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -368,6 +396,78 @@ fun SettingsScreen(
                     trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
                     onClick = onOpenLocations,
                 )
+            }
+            SettingsSection("Rappels et intégrations") {
+                SwitchRow(
+                    "Rappel d'entraînement",
+                    "Les jours choisis, tant que l'objectif de la semaine n'est pas atteint. Sur ce téléphone uniquement.",
+                    Icons.Rounded.Alarm,
+                    prefs.reminderEnabled,
+                ) { enabled ->
+                    if (enabled && !notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        reminderNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.setReminder(enabled, prefs.reminderDays, prefs.reminderHour, prefs.reminderMinute)
+                    }
+                }
+                if (prefs.reminderEnabled) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    ReminderDays(prefs.reminderDays) { days -> viewModel.setReminder(true, days, prefs.reminderHour, prefs.reminderMinute) }
+                    Spacer(Modifier.height(Spacing.sm))
+                    ListRow(
+                        title = "Heure du rappel",
+                        subtitle = "%02d h %02d".format(prefs.reminderHour, prefs.reminderMinute),
+                        leading = { IconBadge(Icons.Rounded.Schedule, size = 36.dp) },
+                        trailing = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
+                        onClick = { showTimePicker = true },
+                    )
+                }
+                SettingsDivider()
+                ListRow(
+                    title = "Tuile « Séance »",
+                    subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        "Démarrez ou reprenez une séance depuis le volet des réglages rapides"
+                    } else {
+                        "Ajoutez-la depuis le volet des réglages rapides (crayon de modification)"
+                    },
+                    leading = { IconBadge(Icons.Rounded.Dashboard, size = 36.dp) },
+                    trailing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        { Icon(Icons.Rounded.Add, null) }
+                    } else {
+                        null
+                    },
+                    onClick = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        { requestAddTile(context) }
+                    } else {
+                        null
+                    },
+                )
+                SettingsDivider()
+                val availability = remember(resumeTick) { viewModel.healthConnect.availability() }
+                SwitchRow(
+                    "Health Connect",
+                    when (availability) {
+                        HealthConnectAvailability.AVAILABLE -> "Envoie vos séances terminées vers vos apps santé (durée et nom, en écriture seule)"
+                        HealthConnectAvailability.UPDATE_REQUIRED -> "Mettez à jour Health Connect pour l'utiliser"
+                        HealthConnectAvailability.UNAVAILABLE -> "Non disponible sur cet appareil"
+                    },
+                    Icons.Rounded.MonitorHeart,
+                    prefs.healthConnectEnabled,
+                ) { enabled ->
+                    when {
+                        !enabled -> viewModel.setHealthConnect(false)
+                        availability == HealthConnectAvailability.AVAILABLE -> healthLauncher.launch(viewModel.healthConnect.permissions)
+                        availability == HealthConnectAvailability.UPDATE_REQUIRED -> runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                        else -> healthMessage = "Health Connect n'est pas disponible sur cet appareil."
+                    }
+                }
+                healthMessage?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = Spacing.xs))
+                }
             }
             SettingsSection("Notifications") {
                 ListRow(
@@ -531,6 +631,21 @@ fun SettingsScreen(
         )
     }
 
+    if (showTimePicker) {
+        val timeState = androidx.compose.material3.rememberTimePickerState(prefs.reminderHour, prefs.reminderMinute, is24Hour = true)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Heure du rappel") },
+            text = { androidx.compose.material3.TimePicker(state = timeState) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    viewModel.setReminder(true, prefs.reminderDays, timeState.hour, timeState.minute)
+                    showTimePicker = false
+                }) { Text("Valider") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { showTimePicker = false }) { Text("Annuler") } },
+        )
+    }
     if (confirmDeleteDemo) {
         ConfirmDialog(
             title = "Supprimer les données de démonstration ?",
@@ -668,5 +783,53 @@ private fun SwitchRow(
         }
         Spacer(Modifier.size(Spacing.sm))
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+/** Seven day chips, Monday first. At least one day stays selected. */
+@Composable
+private fun ReminderDays(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    val haptics = com.gympulse.app.core.designsystem.components.rememberEvoHaptics()
+    val names = listOf("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        names.forEachIndexed { index, name ->
+            val day = index + 1
+            val selected = day in days
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .toggleable(value = selected, role = Role.Checkbox) {
+                        val updated = if (selected) days - day else days + day
+                        if (updated.isNotEmpty()) {
+                            haptics.toggle(!selected)
+                            onChange(updated)
+                        }
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name.first().toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Android 13+: the system asks the user to add the tile to the quick settings, in one tap. */
+private fun requestAddTile(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    runCatching {
+        val manager = context.getSystemService(android.app.StatusBarManager::class.java)
+        manager.requestAddTileService(
+            android.content.ComponentName(context, com.gympulse.app.service.WorkoutTileService::class.java),
+            "Séance",
+            android.graphics.drawable.Icon.createWithResource(context, com.gympulse.app.R.drawable.ic_stat_gympulse),
+            context.mainExecutor,
+        ) { }
     }
 }

@@ -186,6 +186,7 @@ dependencies {
     implementation(libs.osmdroid)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.health.connect)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

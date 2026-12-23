@@ -14,7 +14,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.gympulse.app.MainActivity
 import com.gympulse.app.R
+import com.gympulse.app.core.platform.AppEntry
 import com.gympulse.app.core.util.Formatters
+import com.gympulse.app.domain.stats.ReminderMessage
 import com.gympulse.app.domain.model.ExecutedExercise
 import com.gympulse.app.domain.model.ExecutedSet
 import com.gympulse.app.domain.model.WeightUnit
@@ -35,6 +37,11 @@ class WorkoutNotifications @Inject constructor(
             NotificationChannel(CHANNEL_ONGOING, context.getString(R.string.notification_channel_workout), NotificationManager.IMPORTANCE_LOW).apply {
                 description = context.getString(R.string.notification_channel_workout_description)
                 setShowBadge(false)
+            }
+        )
+        system.createNotificationChannel(
+            NotificationChannel(CHANNEL_REMINDERS, context.getString(R.string.notification_channel_reminders), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.notification_channel_reminders_description)
             }
         )
         system.createNotificationChannel(
@@ -158,6 +165,32 @@ class WorkoutNotifications @Inject constructor(
         notifySafely(REST_FINISHED_ID, notification)
     }
 
+    /** "Time to train": a gentle nudge with a one-tap start of the suggested session. */
+    fun showTrainingReminder(message: ReminderMessage, streakWeeks: Int, sessionId: Long?, sessionName: String?) {
+        if (!canPost()) return
+        val text = buildString {
+            append(if (message.remaining == 1) "Encore 1 séance pour atteindre votre objectif de la semaine." else "Encore ${message.remaining} séances pour atteindre votre objectif de la semaine.")
+            if (message.streakAtRisk) append(" Votre série de $streakWeeks semaine(s) est en jeu.")
+            if (sessionName != null) append(" Suggérée : $sessionName.")
+        }
+        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_gympulse)
+            .setColor(0xFFFF5F2E.toInt())
+            .setContentTitle("C'est l'heure de s'entraîner")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(entryIntent(AppEntry.QUICK_START, null, 2))
+        if (sessionId != null) builder.addAction(0, "Démarrer", entryIntent(AppEntry.START_SESSION, sessionId, 3))
+        notifySafely(REMINDER_ID, builder.build())
+    }
+
+    fun cancelTrainingReminder() = manager.cancel(REMINDER_ID)
+
+    private fun entryIntent(entry: AppEntry, sessionId: Long?, requestCode: Int): PendingIntent =
+        PendingIntent.getActivity(context, requestCode, AppEntry.intent(context, entry, sessionId), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
     fun cancelRestFinished() = manager.cancel(REST_FINISHED_ID)
 
     fun showSyncFailure(unauthorized: Boolean, pending: Int) {
@@ -236,6 +269,8 @@ class WorkoutNotifications @Inject constructor(
         const val ONGOING_ID = 1001
         const val REST_FINISHED_ID = 1002
         const val SYNC_FAILURE_ID = 1003
+        const val REMINDER_ID = 1004
+        const val CHANNEL_REMINDERS = "training_reminders"
 
         private const val BRAND_COLOR = 0xFFFF5F2E.toInt()
         private const val POINT_COLOR = 0xFFF3F1EE.toInt()

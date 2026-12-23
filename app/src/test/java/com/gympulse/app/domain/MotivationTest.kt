@@ -108,3 +108,42 @@ class MotivationTest {
 
     private val DayOfWeekMonday = java.time.DayOfWeek.MONDAY
 }
+
+class ReminderPlannerTest {
+    private val zone = ZoneId.of("Europe/Paris")
+    private fun at(y: Int, m: Int, d: Int, h: Int, min: Int = 0) = LocalDateTime.of(y, m, d, h, min).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun nextTimeIsTheNextSelectedDayAtTheChosenTime() {
+        // Wednesday 23 December 2026, 10:00. Monday, Wednesday and Friday at 18:30.
+        val days = setOf(1, 3, 5)
+        assertEquals(at(2026, 12, 23, 18, 30), com.gympulse.app.domain.stats.ReminderPlanner.nextTime(at(2026, 12, 23, 10), days, 18, 30, zone))
+        // Once today's time has passed, the next one is Friday.
+        assertEquals(at(2026, 12, 25, 18, 30), com.gympulse.app.domain.stats.ReminderPlanner.nextTime(at(2026, 12, 23, 19), days, 18, 30, zone))
+        // A single day wraps to next week; "exactly now" is not "after now".
+        assertEquals(at(2026, 12, 30, 8), com.gympulse.app.domain.stats.ReminderPlanner.nextTime(at(2026, 12, 23, 8), setOf(3), 8, 0, zone))
+        assertNull(com.gympulse.app.domain.stats.ReminderPlanner.nextTime(at(2026, 12, 23, 8), emptySet(), 8, 0, zone))
+    }
+
+    @Test
+    fun nextTimeFollowsTheClockAcrossTheDaylightSavingChange() {
+        // Saturday 28 March 2026, before the switch to summer time on the 29th: 18:00 stays 18:00 local.
+        val next = com.gympulse.app.domain.stats.ReminderPlanner.nextTime(at(2026, 3, 28, 20), setOf(7), 18, 0, zone)
+        assertEquals(at(2026, 3, 29, 18), next)
+    }
+
+    @Test
+    fun theReminderStaysSilentWhenItWouldBeUseless() {
+        val planner = com.gympulse.app.domain.stats.ReminderPlanner
+        fun week(workouts: Int, today: Int, streak: Int, vararg trained: Int) =
+            com.gympulse.app.domain.stats.WeekActivity(List(7) { it in trained }, today, workouts, streak)
+
+        assertNull(planner.message(week(3, 2, 4, 0, 1, 3), weeklyGoal = 3, workoutRunning = false))
+        assertNull(planner.message(week(1, 2, 0, 2), weeklyGoal = 3, workoutRunning = false))
+        assertNull(planner.message(week(0, 2, 0), weeklyGoal = 3, workoutRunning = true))
+        val message = planner.message(week(1, 2, 2, 0), weeklyGoal = 3, workoutRunning = false)!!
+        assertEquals(2, message.remaining)
+        assertEquals(false, message.streakAtRisk)
+        assertEquals(true, planner.message(week(0, 4, 5), 3, false)!!.streakAtRisk)
+    }
+}

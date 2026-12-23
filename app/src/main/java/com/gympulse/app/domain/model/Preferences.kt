@@ -35,4 +35,14 @@ data class UserPreferences(
     val volumeKeysControlRest: Boolean = false,
     /** Device-only: a breathing guide is shown during rests. */
     val guidedBreathing: Boolean = false,
+    /** Device-only: reminder on the chosen days when the weekly goal is not reached yet. */
+    val reminderEnabled: Boolean = false,
+    /** ISO days of the week (1 = Monday … 7 = Sunday). */
+    val reminderDays: Set<Int> = setOf(1, 3, 5),
+    val reminderHour: Int = 18,
+    val reminderMinute: Int = 0,
+    /** Device-only: finished workouts are written to Health Connect. */
+    val healthConnectEnabled: Boolean = false,
+    /** Workouts that ended after this instant (epoch ms) still have to be exported. */
+    val healthConnectExportedUntil: Long = 0L,
 )

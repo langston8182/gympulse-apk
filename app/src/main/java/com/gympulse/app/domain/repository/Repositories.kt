@@ -128,6 +128,9 @@ interface PreferencesRepository {
     /** Device-only settings: kept on this phone, never synchronised. */
     suspend fun setVolumeKeysControlRest(enabled: Boolean)
     suspend fun setGuidedBreathing(enabled: Boolean)
+    suspend fun setReminder(enabled: Boolean, days: Set<Int>, hour: Int, minute: Int)
+    suspend fun setHealthConnect(enabled: Boolean, exportedUntil: Long)
+    suspend fun setHealthConnectExportedUntil(exportedUntil: Long)
 
     /** Stores values received from the server without queueing a new upload. */
     suspend fun applyFromServer(preferences: UserPreferences)

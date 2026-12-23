@@ -48,6 +48,12 @@ class DataStorePreferencesRepository @Inject constructor(
         val manualLocation = longPreferencesKey("manual_location_id")
         val volumeKeys = booleanPreferencesKey("volume_keys_control_rest")
         val guidedBreathing = booleanPreferencesKey("guided_breathing")
+        val reminderEnabled = booleanPreferencesKey("reminder_enabled")
+        val reminderDays = stringPreferencesKey("reminder_days")
+        val reminderHour = intPreferencesKey("reminder_hour")
+        val reminderMinute = intPreferencesKey("reminder_minute")
+        val healthConnect = booleanPreferencesKey("health_connect_enabled")
+        val healthConnectUntil = longPreferencesKey("health_connect_exported_until")
     }
 
     override val preferences: Flow<UserPreferences> = context.dataStore.data
@@ -69,6 +75,13 @@ class DataStorePreferencesRepository @Inject constructor(
                 manualLocationId = prefs[Keys.manualLocation],
                 volumeKeysControlRest = prefs[Keys.volumeKeys] ?: defaults.volumeKeysControlRest,
                 guidedBreathing = prefs[Keys.guidedBreathing] ?: defaults.guidedBreathing,
+                reminderEnabled = prefs[Keys.reminderEnabled] ?: defaults.reminderEnabled,
+                reminderDays = prefs[Keys.reminderDays]?.split(',')?.mapNotNull { it.toIntOrNull() }?.filter { it in 1..7 }?.toSet()
+                    ?: defaults.reminderDays,
+                reminderHour = prefs[Keys.reminderHour] ?: defaults.reminderHour,
+                reminderMinute = prefs[Keys.reminderMinute] ?: defaults.reminderMinute,
+                healthConnectEnabled = prefs[Keys.healthConnect] ?: defaults.healthConnectEnabled,
+                healthConnectExportedUntil = prefs[Keys.healthConnectUntil] ?: defaults.healthConnectExportedUntil,
             )
         }
         .distinctUntilChanged()
@@ -98,6 +111,26 @@ class DataStorePreferencesRepository @Inject constructor(
 
     override suspend fun setGuidedBreathing(enabled: Boolean) {
         context.dataStore.edit { it[Keys.guidedBreathing] = enabled }
+    }
+
+    override suspend fun setReminder(enabled: Boolean, days: Set<Int>, hour: Int, minute: Int) {
+        context.dataStore.edit {
+            it[Keys.reminderEnabled] = enabled
+            it[Keys.reminderDays] = days.filter { day -> day in 1..7 }.sorted().joinToString(",")
+            it[Keys.reminderHour] = hour.coerceIn(0, 23)
+            it[Keys.reminderMinute] = minute.coerceIn(0, 59)
+        }
+    }
+
+    override suspend fun setHealthConnect(enabled: Boolean, exportedUntil: Long) {
+        context.dataStore.edit {
+            it[Keys.healthConnect] = enabled
+            it[Keys.healthConnectUntil] = exportedUntil
+        }
+    }
+
+    override suspend fun setHealthConnectExportedUntil(exportedUntil: Long) {
+        context.dataStore.edit { it[Keys.healthConnectUntil] = exportedUntil }
     }
 
     override suspend fun applyFromServer(preferences: UserPreferences) {

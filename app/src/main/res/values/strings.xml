@@ -3,8 +3,11 @@
     <string name="app_name">GymPulse</string>
     <string name="notification_channel_workout">Séance en cours</string>
     <string name="notification_channel_workout_description">Suivi de la séance active et du temps de repos</string>
+    <string name="notification_channel_reminders">Rappels d\'entraînement</string>
+    <string name="notification_channel_reminders_description">Un rappel les jours choisis tant que l\'objectif de la semaine n\'est pas atteint</string>
     <string name="notification_channel_alerts">Fin de repos</string>
     <string name="notification_channel_alerts_description">Alerte lorsque la série suivante est prête</string>
     <string name="widget_week_label">Ma semaine</string>
     <string name="widget_week_description">Vos jours d\'entraînement de la semaine et la séance suggérée, à lancer d\'un geste.</string>
+    <string name="tile_workout_label">Séance</string>
 </resources>
