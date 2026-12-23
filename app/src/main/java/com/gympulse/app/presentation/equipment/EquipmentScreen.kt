@@ -148,6 +148,11 @@ fun EquipmentScreen(
                                     },
                                     label = { Text(location.name) },
                                     leadingIcon = if (available) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                                        selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                    ),
                                 )
                             }
                         }

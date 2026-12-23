@@ -211,13 +211,13 @@ private fun SessionsList(
                 item(key = "reorder") {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Eyebrow(
-                            "${state.groups.sumOf { it.sessions.size }} séance(s) affichée(s)",
+                            "${state.groups.sumOf { it.sessions.size }} affichée(s)",
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = { onReorder(true) }) {
                             Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Réorganiser mes séances")
+                            Text("Réorganiser")
                         }
                     }
                 }

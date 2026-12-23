@@ -103,7 +103,13 @@ fun LocationsScreen(
     Scaffold(
         topBar = { EvoTopBar("Lieux d'entraînement", onBack = onBack) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = onCreateLocation, icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Ajouter un lieu") })
+            ExtendedFloatingActionButton(
+                onClick = onCreateLocation,
+                icon = { Icon(Icons.Rounded.Add, null) },
+                text = { Text("Ajouter un lieu") },
+                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            )
         },
     ) { padding ->
         if (state.loading) {

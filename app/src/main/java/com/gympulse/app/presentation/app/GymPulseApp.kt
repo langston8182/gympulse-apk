@@ -340,8 +340,8 @@ fun GymPulseApp(
                 startDestination = startDestination,
                 // On wide screens, lists keep a readable width instead of stretching edge to edge.
                 modifier = Modifier
-                    .fillMaxSize()
-                    .then(if (wide && !onWorkoutScreens) Modifier.widthIn(max = Spacing.maxContentWidth) else Modifier),
+                    .then(if (wide && !onWorkoutScreens) Modifier.widthIn(max = Spacing.maxContentWidth) else Modifier)
+                    .fillMaxSize(),
                 enterTransition = { fadeIn(tween(Motion.MEDIUM)) + slideInHorizontally(Motion.snappy()) { it / 8 } },
                 exitTransition = { fadeOut(tween(Motion.SHORT)) + scaleOut(tween(Motion.MEDIUM), targetScale = 0.96f) },
                 popEnterTransition = { fadeIn(tween(Motion.MEDIUM)) + scaleIn(tween(Motion.MEDIUM), initialScale = 0.96f) },

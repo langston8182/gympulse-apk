@@ -84,7 +84,7 @@ private val topics = listOf(
             "Le temps de repos se règle par exercice (et peut être différent pour une série précise).",
             "Pour changer l'ordre des exercices d'une séance, utilisez les flèches de l'exercice ou le mode de réorganisation.",
             "Vos séances sont rangées par lieu (le lieu actuel en premier). Une séance liée à plusieurs lieux apparaît dans chacun ; sans lieu associé, elle est dans « Sans lieu ».",
-            "Pour classer vos séances : onglet Séances → « Réorganiser mes séances », puis maintenez la poignée et glissez, lieu par lieu. Cet ordre est repris sur l'accueil.",
+            "Pour classer vos séances : onglet Séances → « Réorganiser », puis maintenez la poignée et glissez, lieu par lieu. Cet ordre est repris sur l'accueil.",
             "L'étoile met une séance en favori ; « Dupliquer » en crée une copie à adapter.",
         ),
     ),
@@ -168,7 +168,7 @@ fun HelpScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item {
-                GradientCard(modifier = Modifier.padding(bottom = Spacing.sm)) {
+                GradientCard(modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.sm)) {
                     Eyebrow("Guide", color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(Spacing.xs))
                     Text("Prendre en main GymPulse", style = MaterialTheme.typography.headlineMedium)

@@ -113,6 +113,7 @@ class WeekWidget : GlanceAppWidget() {
                 .background(Surface)
                 .padding(16.dp)
                 .clickable(open),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("GYMPULSE", style = TextStyle(color = Ember, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic))
@@ -174,8 +175,8 @@ class WeekWidget : GlanceAppWidget() {
     }
 
     companion object {
-        private val SMALL = DpSize(180.dp, 150.dp)
-        private val WIDE = DpSize(260.dp, 150.dp)
+        private val SMALL = DpSize(180.dp, 110.dp)
+        private val WIDE = DpSize(260.dp, 110.dp)
 
         private val Surface = ColorProvider(day = Color(0xFFFFFFFF), night = Color(0xFF17161B))
         private val OnSurface = ColorProvider(day = Color(0xFF141317), night = Color(0xFFF3F1EE))

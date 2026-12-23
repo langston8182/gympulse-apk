@@ -63,7 +63,8 @@ import com.gympulse.app.core.designsystem.components.LoadingState
 import com.gympulse.app.core.designsystem.components.LocalSnackbarHostState
 import com.gympulse.app.core.designsystem.components.PillSelector
 import com.gympulse.app.core.designsystem.components.PresetArtwork
-import com.gympulse.app.core.designsystem.components.SectionHeader
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
 import com.gympulse.app.core.util.label
 import com.gympulse.app.domain.model.Equipment
 import com.gympulse.app.domain.model.ExerciseType
@@ -128,12 +129,19 @@ fun ExerciseEditScreen(
                         size = null,
                         shape = RoundedCornerShape(28.dp),
                         contentDescription = "Image de l'exercice",
-                        modifier = Modifier.fillMaxWidth().height(180.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp)
+                            .border(1.dp, GymPulseTheme.extendedColors.hairline, RoundedCornerShape(28.dp)),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FilledTonalButton(onClick = {
-                            pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) {
+                        FilledTonalButton(
+                            onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.inverseSurface,
+                                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                            ),
+                        ) {
                             Icon(Icons.Rounded.PhotoLibrary, null)
                             Spacer(Modifier.width(8.dp))
                             Text("Choisir une photo")
@@ -177,10 +185,11 @@ fun ExerciseEditScreen(
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
                     )
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader("Type")
+                        Eyebrow("Type")
                         PillSelector(
                             options = ExerciseType.entries,
                             selected = form.type,
@@ -190,7 +199,8 @@ fun ExerciseEditScreen(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader("Groupes musculaires", subtitle = "Le premier sélectionné est le muscle principal")
+                        Eyebrow("Groupes musculaires")
+                        Text("Le premier sélectionné est le muscle principal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MuscleGroup.entries.forEach { muscle ->
                                 val index = form.muscles.indexOf(muscle)
@@ -199,13 +209,19 @@ fun ExerciseEditScreen(
                                     onClick = { viewModel.toggleMuscle(muscle) },
                                     label = { Text(if (index == 0) "${muscle.label} · principal" else muscle.label) },
                                     leadingIcon = if (index >= 0) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                    shape = RoundedCornerShape(50),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                                        selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                    ),
                                 )
                             }
                         }
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader("Matériel")
+                        Eyebrow("Matériel")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Equipment.entries.forEach { equipment ->
                                 val selected = equipment in form.equipment
@@ -214,6 +230,12 @@ fun ExerciseEditScreen(
                                     onClick = { viewModel.toggleEquipment(equipment) },
                                     label = { Text(equipment.label) },
                                     leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
+                                    shape = RoundedCornerShape(50),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                                        selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                        selectedLeadingIconColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                    ),
                                 )
                             }
                         }
@@ -221,9 +243,11 @@ fun ExerciseEditScreen(
 
                     if (form.supportsPerImplementLoad) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionHeader(
-                                "Convention de charge",
-                                subtitle = "Avec « par haltère », vous saisissez le poids d'un haltère et le volume compte les deux.",
+                            Eyebrow("Convention de charge")
+                            Text(
+                                "Avec « par haltère », vous saisissez le poids d'un haltère et le volume compte les deux.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             PillSelector(options = LoadMode.entries, selected = form.loadMode, onSelect = viewModel::setLoadMode, label = { it.label })
                         }
@@ -235,6 +259,7 @@ fun ExerciseEditScreen(
                         label = { Text("Notes techniques") },
                         placeholder = { Text("Placement, tempo, consignes…") },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                        shape = RoundedCornerShape(18.dp),
                     )
 
                     if (!state.isNew) {

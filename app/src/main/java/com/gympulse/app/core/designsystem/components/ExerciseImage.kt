@@ -48,7 +48,7 @@ const val PRESET_SCHEME = "preset:"
 /** Built-in illustrations that can be used instead of a photo. */
 object ExerciseImagePresets {
     val all = listOf(
-        ExerciseImagePreset("chest", "Pectoraux", Icons.Rounded.FitnessCenter, listOf(Color(0xFF3A5A00), Color(0xFF9BCB1B))),
+        ExerciseImagePreset("chest", "Pectoraux", Icons.Rounded.FitnessCenter, listOf(Color(0xFF5A1408), Color(0xFFFF5F2E))),
         ExerciseImagePreset("back", "Dos", Icons.Rounded.Rowing, listOf(Color(0xFF003B57), Color(0xFF2BB7E8))),
         ExerciseImagePreset("shoulders", "Épaules", Icons.Rounded.SportsGymnastics, listOf(Color(0xFF4A1F7A), Color(0xFF9C8CFF))),
         ExerciseImagePreset("arms", "Bras", Icons.Rounded.SportsMartialArts, listOf(Color(0xFF6B1F00), Color(0xFFFF7A45))),

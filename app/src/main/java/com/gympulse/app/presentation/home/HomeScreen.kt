@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
@@ -261,7 +262,9 @@ private fun HomeHeroArt(date: String) {
             val radius = h * 0.40f
             // Halo and sun.
             drawCircle(Brush.radialGradient(listOf(heat[1].copy(alpha = 0.45f * level), Color.Transparent), center = sun, radius = radius * 2.1f), radius * 2.1f, sun)
-            drawCircle(Brush.verticalGradient(listOf(heat.last(), heat[1], heat.first()), startY = sun.y - radius, endY = sun.y), radius, sun)
+            clipRect(bottom = horizon) {
+                drawCircle(Brush.verticalGradient(listOf(heat.last(), heat[1], heat.first()), startY = sun.y - radius, endY = sun.y), radius, sun)
+            }
             // Horizontal slits across the sun, a retro "speed" motif, cut in the sky colour and kept inside the disc.
             val disc = Path().apply { addOval(androidx.compose.ui.geometry.Rect(sun, radius)) }
             clipPath(disc) {
@@ -272,7 +275,8 @@ private fun HomeHeroArt(date: String) {
                 }
             }
             // Ground.
-            drawRect(Brush.verticalGradient(listOf(ink.copy(alpha = if (dark) 0.95f else 0.08f), ink.copy(alpha = if (dark) 1f else 0.04f)), startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
+            val ground = if (dark) listOf(ink.copy(alpha = 0.95f), ink) else listOf(Color(0xFFF7E6DA), Color(0xFFFFFFFF))
+            drawRect(Brush.verticalGradient(ground, startY = horizon, endY = h), topLeft = Offset(0f, horizon), size = Size(w, h - horizon))
             // Perspective grid on the ground.
             val gridColor = heat.first().copy(alpha = if (dark) 0.35f else 0.25f)
             for (i in -6..6) {
