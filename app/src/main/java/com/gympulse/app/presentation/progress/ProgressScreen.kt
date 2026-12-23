@@ -173,6 +173,7 @@ private fun OverviewTab(state: ProgressState, onPeriod: (StatsPeriod) -> Unit, o
         }
         item(key = "hero") { PeriodHero(dashboard, unit) }
         item(key = "kpis") { KpiGrid(dashboard.periodTotals, dashboard.previousPeriodTotals, dashboard.frequencyPerWeek, dashboard.period, unit) }
+        state.calendar?.let { calendar -> item(key = "calendar") { ActivityHeatmap(calendar) } }
         item(key = "volume") {
             ChartCard("Volume", "Charge × répétitions", Icons.Rounded.FitnessCenter, MaterialTheme.colorScheme.primary) {
                 BarChart(
@@ -381,7 +382,10 @@ private fun MuscleDistribution(dashboard: DashboardStats) {
                 Text("Séries par muscle principal", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        dashboard.muscleDistribution.take(8).forEachIndexed { index, (muscle, sets) ->
+        Spacer(Modifier.height(Spacing.lg))
+        MuscleMap(dashboard.muscleDistribution)
+        Spacer(Modifier.height(Spacing.sm))
+        dashboard.muscleDistribution.take(5).forEachIndexed { index, (muscle, sets) ->
             Spacer(Modifier.height(Spacing.md))
             Row(
                 verticalAlignment = Alignment.CenterVertically,

@@ -16,6 +16,14 @@ import com.gympulse.app.domain.workout.WorkoutEngine
 import com.gympulse.app.domain.workout.WorkoutEvent
 import com.gympulse.app.service.WorkoutServiceController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.gympulse.app.domain.model.PersonalRecord
+import com.gympulse.app.domain.repository.WorkoutRepository
+import com.gympulse.app.domain.stats.LiveRecords
+import com.gympulse.app.domain.stats.LoadAdvisor
+import com.gympulse.app.domain.stats.LoadSuggestion
+import com.gympulse.app.domain.stats.TrainingMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,6 +70,7 @@ class WorkoutViewModel @Inject constructor(
     private val manager: ActiveWorkoutManager,
     private val progressRepository: ProgressRepository,
     private val preferencesRepository: PreferencesRepository,
+    workoutRepository: WorkoutRepository,
     private val serviceController: WorkoutServiceController,
 ) : ViewModel() {
 
@@ -96,6 +105,20 @@ class WorkoutViewModel @Inject constructor(
         execution?.let { withSuggestedTargets(it, previous) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, manager.active.value)
 
+    /** Finished workouts, per exercise: the bar that today's sets have to beat. */
+    private val historyByExercise: StateFlow<Map<String, List<ExercisePerformance>>?> = workoutRepository.observeHistory()
+        .map { TrainingMath.performancesByExercise(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _celebration = MutableStateFlow<PersonalRecord?>(null)
+
+    /** Record just beaten by the last recorded set, celebrated on screen for a few seconds. */
+    val celebration: StateFlow<PersonalRecord?> = _celebration.asStateFlow()
+
+    /** Records already celebrated; null until the first comparison, so that a resumed workout does not celebrate again. */
+    private var celebrated: Map<String, PersonalRecord>? = null
+
     private val _draft = MutableStateFlow(SetDraft())
     val draft: StateFlow<SetDraft> = _draft.asStateFlow()
 
@@ -108,6 +131,17 @@ class WorkoutViewModel @Inject constructor(
     private var pendingRestore: SetDraft? = null
 
     init {
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(manager.active.filterNotNull(), historyByExercise.filterNotNull()) { execution, history ->
+                LiveRecords.detect(execution, history)
+            }.flowOn(Dispatchers.Default).collect { current ->
+                val before = celebrated
+                celebrated = current
+                if (before != null) {
+                    LiveRecords.newlyBeaten(current, before).firstOrNull()?.let { _celebration.value = it }
+                }
+            }
+        }
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(manager.active, previous) { execution, previous -> execution to previous }
                 .collect { (execution, previous) -> syncDraft(execution, previous) }
@@ -167,7 +201,11 @@ class WorkoutViewModel @Inject constructor(
     private fun suggestedWeight(exercise: ExecutedExercise, setIndex: Int, previous: Map<String, ExercisePerformance>): Double? {
         val set = exercise.sets.getOrNull(setIndex) ?: return null
         val last = previous[exercise.key]
-        last?.sets?.getOrNull(setIndex)?.weightKg?.takeIf { it > 0 }?.let { return it }
+        val lastTime = last?.sets?.getOrNull(setIndex)?.weightKg?.takeIf { it > 0 }
+        // A heavier load already lifted today (an accepted progression) carries over to the next sets.
+        val today = exercise.sets.take(setIndex).lastOrNull { it.isCompleted && it.actualWeightKg != null }?.actualWeightKg
+        if (lastTime != null && today != null && today > lastTime) return today
+        lastTime?.let { return it }
         set.targetWeightKg?.let { return it }
         exercise.sets.take(setIndex).lastOrNull { it.isCompleted && it.actualWeightKg != null }?.actualWeightKg?.let { return it }
         return last?.topWeightKg
@@ -244,6 +282,29 @@ class WorkoutViewModel @Inject constructor(
         _lastCompleted.value = null
         pendingRestore = undo.draft
         manager.reopenSet(undo.exerciseIndex, undo.setIndex)
+    }
+
+    fun dismissCelebration() {
+        _celebration.value = null
+    }
+
+    /**
+     * Heavier load to try on the current set, when every working set of last time reached today's target. Only
+     * offered while the input still holds last time's load, so warm-up sets and manual choices are left alone.
+     */
+    fun loadSuggestion(exercise: ExecutedExercise, set: com.gympulse.app.domain.model.ExecutedSet, draft: SetDraft, unit: WeightUnit): LoadSuggestion? {
+        if (exercise.isTimed || set.isCompleted) return null
+        val step = weightStep(exercise, unit)
+        val suggestion = LoadAdvisor.suggest(previous.value[exercise.key], set.targetRepetitions, unit.toKg(step)) ?: return null
+        val current = draft.weightKg ?: return null
+        if (kotlin.math.abs(current - suggestion.previousWeightKg) > 1e-3) return null
+        // Snapped to the step of the unit shown, so that 5 lb steps stay round.
+        val display = ((unit.fromKg(suggestion.previousWeightKg) / step).roundToInt() + 1) * step
+        return suggestion.copy(weightKg = unit.toKg(display))
+    }
+
+    fun applyWeightKg(weightKg: Double) {
+        _draft.value = _draft.value.copy(weightKg = weightKg)
     }
 
     fun dismissUndo() {

@@ -14,6 +14,8 @@ import com.gympulse.app.domain.stats.StatsCalculator
 import com.gympulse.app.domain.stats.TrainingMath
 import com.gympulse.app.presentation.exercises.normalizedForSearch
 import dagger.hilt.android.lifecycle.HiltViewModel
+import com.gympulse.app.core.time.TimeProvider
+import com.gympulse.app.domain.stats.ActivityCalendar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,12 +53,14 @@ data class ProgressState(
     val history: List<HistoryItem> = emptyList(),
     val exercises: List<ExerciseSummaryItem> = emptyList(),
     val query: String = "",
+    val calendar: ActivityCalendar? = null,
 )
 
 @HiltViewModel
 class ProgressViewModel @Inject constructor(
     workoutRepository: WorkoutRepository,
     progressRepository: ProgressRepository,
+    time: TimeProvider,
 ) : ViewModel() {
 
     private val period = MutableStateFlow(StatsPeriod.QUARTER)
@@ -95,7 +99,11 @@ class ProgressViewModel @Inject constructor(
             .sortedWith(compareByDescending<ExerciseSummaryItem> { it.last.date }.thenBy { it.name })
     }.flowOn(Dispatchers.Default)
 
-    val state: StateFlow<ProgressState> = combine(
+    private val calendar = workoutRepository.observeHistory()
+        .map { history -> ActivityCalendar.build(history.map { it.startedAt }, time.now()) }
+        .flowOn(Dispatchers.Default)
+
+    private val base = combine(
         period.flatMapLatest { progressRepository.observeDashboard(it) },
         historyItems,
         exerciseItems,
@@ -109,7 +117,10 @@ class ProgressViewModel @Inject constructor(
             exercises = exercises,
             query = query,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressState())
+    }
+
+    val state: StateFlow<ProgressState> = combine(base, calendar) { state, calendar -> state.copy(calendar = calendar) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressState())
 
     fun setPeriod(value: StatsPeriod) {
         period.value = value

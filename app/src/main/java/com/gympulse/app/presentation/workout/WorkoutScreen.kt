@@ -2,6 +2,11 @@ package com.gympulse.app.presentation.workout
 
 import android.view.View
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.ui.semantics.liveRegion
+import com.gympulse.app.core.designsystem.components.ConfettiBurst
+import com.gympulse.app.core.designsystem.theme.GymPulsePalette
+import com.gympulse.app.presentation.workout.formatRecordValue
 import androidx.compose.material3.TextButton
 import com.gympulse.app.core.platform.HardwareKeys
 import kotlinx.coroutines.delay
@@ -175,6 +180,7 @@ private fun WorkoutContent(
 ) {
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val lastCompleted by viewModel.lastCompleted.collectAsStateWithLifecycle()
+    val celebration by viewModel.celebration.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val previous by viewModel.previous.collectAsStateWithLifecycle()
     val time = rememberTicker(viewModel::now, intervalMs = 200L)
@@ -213,6 +219,13 @@ private fun WorkoutContent(
             }
         }
         onDispose { if (volumeKeysActive) HardwareKeys.volumeHandler = null }
+    }
+    LaunchedEffect(celebration) {
+        if (celebration != null) {
+            haptics.celebrate()
+            delay(CELEBRATION_MS)
+            viewModel.dismissCelebration()
+        }
     }
     LaunchedEffect(lastCompleted) {
         if (lastCompleted != null) {
@@ -372,6 +385,17 @@ private fun WorkoutContent(
                                 previous = previous[exercise.key],
                                 unit = unit,
                             )
+                            viewModel.loadSuggestion(exercise, set, draft, unit)?.let { suggestion ->
+                                LoadSuggestionCard(
+                                    suggestion = suggestion,
+                                    unit = unit,
+                                    perImplement = exercise.loadMode == LoadMode.PER_IMPLEMENT,
+                                    onApply = {
+                                        haptics.confirm()
+                                        viewModel.applyWeightKg(suggestion.weightKg)
+                                    },
+                                )
+                            }
                             if (exercise.isTimed) {
                                 DurationPanel(
                                     execution = execution,
@@ -417,6 +441,21 @@ private fun WorkoutContent(
                         )
                     },
             )
+        }
+
+        AnimatedVisibility(
+            visible = celebration != null,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            // Keeps showing the last record while the banner slides away.
+            var shown by remember { mutableStateOf(celebration) }
+            if (celebration != null) shown = celebration
+            shown?.let { RecordBanner(it, unit, onDismiss = viewModel::dismissCelebration) }
+        }
+        celebration?.let { record ->
+            androidx.compose.runtime.key(record) { ConfettiBurst(Modifier.fillMaxSize(), pieces = 90) }
         }
 
         if (execution.isPaused) {
@@ -790,5 +829,88 @@ internal fun UndoSetBar(undo: CompletedSetUndo, unit: com.gympulse.app.domain.mo
         TextButton(onClick = onUndo) {
             Text("Annuler", color = MaterialTheme.colorScheme.inversePrimary, style = MaterialTheme.typography.labelLarge)
         }
+    }
+}
+
+private const val CELEBRATION_MS = 4_500L
+
+/** Gold banner dropped from the top the moment a set beats a personal record. */
+@Composable
+internal fun RecordBanner(record: com.gympulse.app.domain.model.PersonalRecord, unit: com.gympulse.app.domain.model.WeightUnit, onDismiss: () -> Unit) {
+    val gold = GymPulseTheme.extendedColors.record
+    val extended = GymPulseTheme.extendedColors
+    val scale = remember { Animatable(0.6f) }
+    LaunchedEffect(record) { scale.snapTo(0.6f); scale.animateTo(1f, Motion.bouncy()) }
+    Row(
+        Modifier
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 64.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(GymPulsePalette.Solar, extended.heat.last(), extended.heat[1])))
+            .clickable(onClickLabel = "Fermer", onClick = onDismiss)
+            .padding(16.dp)
+            .semantics(mergeDescendants = true) {
+                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .scale(scale.value)
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(extended.onHeat.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.EmojiEvents, null, tint = extended.onHeat, modifier = Modifier.size(34.dp)) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Eyebrow("Nouveau record · ${record.type.label}", color = extended.onHeat)
+            Text(formatRecordValue(record, unit), style = MaterialTheme.typography.headlineMedium.merge(TabularNumbers), color = extended.onHeat, maxLines = 1)
+            Text(
+                record.exerciseName + (record.previousValue?.let { " · avant ${formatRecordValue(record.copy(value = it, repetitions = null), unit)}" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.onHeat.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** "Last time 3 × 12 at 30 kg: try 32.5 kg", with a one-tap apply. */
+@Composable
+internal fun LoadSuggestionCard(
+    suggestion: com.gympulse.app.domain.stats.LoadSuggestion,
+    unit: com.gympulse.app.domain.model.WeightUnit,
+    perImplement: Boolean,
+    onApply: () -> Unit,
+) {
+    val success = GymPulseTheme.extendedColors.success
+    val suffix = if (perImplement) " / haltère" else ""
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(success.copy(alpha = 0.12f))
+            .border(1.dp, success.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.TrendingUp, null, tint = success)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Tentez ${Formatters.weight(suggestion.weightKg, unit)}$suffix",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                "${suggestion.previousSets} × ${suggestion.repetitions} réussies à ${Formatters.weight(suggestion.previousWeightKg, unit)} la dernière fois",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(onClick = onApply) { Text("Appliquer", color = success, style = MaterialTheme.typography.labelLarge) }
     }
 }

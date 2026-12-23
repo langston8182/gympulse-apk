@@ -111,6 +111,8 @@ private val topics = listOf(
             "Une série validée par erreur ? Touchez « Annuler » dans le bandeau qui s'affiche pendant 5 secondes : la série est rouverte avec vos valeurs.",
             "Respiration guidée : touchez l'icône de souffle sur le minuteur de repos pour être guidé (inspirez 5 s, expirez 5 s).",
             "Avec des gants : activez dans les réglages les boutons de volume pendant le repos (volume + / − : ±15 s).",
+            "Quand toutes vos séries de travail ont atteint l'objectif la dernière fois, GymPulse propose la charge suivante : touchez « Appliquer ».",
+            "Un record battu est célébré tout de suite, dès la série validée.",
             "Pause, ordre des exercices restants, série supplémentaire, notes : touchez « Plus d'actions ».",
             "Si l'app est fermée en pleine séance, elle la retrouve à la réouverture : rien n'est perdu.",
             "« Terminer la séance » l'enregistre dans votre historique, avec un résumé et vos records. La séance terminée passe à la fin de votre liste : sur l'accueil, la séance suivante arrive en première position (rien ne change si vous abandonnez la séance).",

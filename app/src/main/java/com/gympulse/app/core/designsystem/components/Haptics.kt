@@ -17,6 +17,15 @@ class EvoHaptics(private val feedback: HapticFeedback, private val enabled: Bool
     fun toggle(on: Boolean) = perform(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
     fun longPress() = perform(HapticFeedbackType.LongPress)
 
+    /** Strong, distinctive pattern for an achievement (a personal record). */
+    suspend fun celebrate() {
+        perform(HapticFeedbackType.Confirm)
+        kotlinx.coroutines.delay(140)
+        perform(HapticFeedbackType.LongPress)
+        kotlinx.coroutines.delay(110)
+        perform(HapticFeedbackType.Confirm)
+    }
+
     /** Light, frequent tick for continuous gestures such as scrubbing a value. */
     fun scrub() = perform(HapticFeedbackType.SegmentFrequentTick)
 
