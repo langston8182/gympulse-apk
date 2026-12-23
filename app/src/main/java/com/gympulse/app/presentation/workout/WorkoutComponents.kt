@@ -209,20 +209,25 @@ internal fun RestPanel(
             }
             }
             Spacer(Modifier.height(18.dp))
+            // Once the rest is over, only "go" makes sense: it takes the whole row.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = { onExtend(15) },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                ) { Text("+15 s", style = MaterialTheme.typography.titleMedium) }
-                OutlinedButton(
-                    onClick = { onExtend(30) },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(18.dp),
-                ) { Text("+30 s", style = MaterialTheme.typography.titleMedium) }
+                if (!ready) {
+                    OutlinedButton(
+                        onClick = { onExtend(15) },
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) { Text("+15 s", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false) }
+                    OutlinedButton(
+                        onClick = { onExtend(30) },
+                        modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) { Text("+30 s", style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false) }
+                }
                 Button(
                     onClick = onSkip,
-                    modifier = Modifier.weight(1.4f).heightIn(min = 56.dp),
+                    modifier = Modifier.weight(if (ready) 1f else 1.4f).heightIn(min = 56.dp),
                     shape = RoundedCornerShape(18.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -230,8 +235,8 @@ internal fun RestPanel(
                         contentColor = if (ready) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondary,
                     ),
                 ) {
-                    Icon(if (ready) Icons.Rounded.Check else Icons.Rounded.SkipNext, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(if (ready) Icons.Rounded.Check else Icons.Rounded.SkipNext, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(if (ready) "C'est parti" else "Passer", maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleMedium)
                 }
             }

@@ -30,6 +30,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.dp
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35])
@@ -71,6 +73,39 @@ class ComponentsUiTest {
         time.longValue = 95_000
         compose.onNodeWithText("Série suivante prête !").assertIsDisplayed()
         compose.onNodeWithText("C'est parti").assertIsDisplayed()
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [35], qualifiers = "w360dp-h800dp-xxhdpi")
+    fun restPanelButtonsAreNotTruncatedOnANarrowPhone() {
+        val time = mutableLongStateOf(0L)
+        val rest = RestTimer(startedAt = 0, endsAt = 90_000, totalSeconds = 90, exerciseKey = "k", setIndex = 0)
+        compose.setContent {
+            GymPulseTheme {
+                // Narrow phone with an enlarged system font, the worst common case.
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, fontScale = 1.3f),
+                ) {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.width(360.dp)) {
+                        RestPanel(rest = rest, time = time, justFinished = false, nextLabel = "Suite", onSkip = {}, onExtend = {})
+                    }
+                }
+            }
+        }
+        fun assertFits(text: String) {
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText(text).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val r = results.first()
+            // Natural width of the text compared with the room the button gives it.
+            val needed = kotlin.math.ceil(r.multiParagraph.intrinsics.maxIntrinsicWidth)
+            assertTrue("« $text » est tronqué ($needed px pour ${r.layoutInput.constraints.maxWidth} px)", needed <= r.layoutInput.constraints.maxWidth)
+        }
+        listOf("+15 s", "+30 s", "Passer").forEach(::assertFits)
+        time.longValue = 95_000
+        compose.onNodeWithText("C'est parti").assertIsDisplayed()
+        assertFits("C'est parti")
     }
 
     @Test
