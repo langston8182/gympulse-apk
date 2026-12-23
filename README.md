@@ -41,6 +41,7 @@ modifications sont mises en file d'attente puis synchronisées avec l'API GymPul
 | **Progression** | Vue d'ensemble (KPI et tendances, graphiques interactifs, répartition musculaire, records), historique groupé par mois, détail d'une séance, comparaison de deux séances, statistiques par exercice (1RM estimé, charge max, charge à reps égales, volume, reps, records par nombre de répétitions, comparaison de périodes). |
 | **Lieux** | Maison, salle, travail, autres : adresse (recherche d'adresse), carte OpenStreetMap (toucher pour placer le lieu), position GPS, rayon, matériel disponible, séances et programmes associés. Détection ponctuelle au lancement et à l'ouverture des séances, choix manuel à tout moment. Détection : à chaque ouverture de l'app (et une fois la permission accordée, demandée juste après l'onboarding), la position est lue ponctuellement ; si elle correspond à un lieu, celui-ci remplace un choix manuel précédent (sans correspondance, le choix manuel est conservé). Règle de suggestion : avec un lieu sélectionné, l'accueil ne propose que les séances associées à ce lieu ou celles qui ne sont liées à aucun lieu (si le matériel convient) ; une séance réservée à un autre lieu n'est jamais proposée. |
 | **Aide** | Tutoriel intégré (Profil → Aide) : 8 sujets repliables (démarrer, séances, exercices, faire une séance, progression, lieux, compte et synchronisation, réglages). Le texte est dans `presentation/help/HelpScreen.kt`, à tenir à jour quand une fonctionnalité change. |
+| **Raccourcis et widget** | Raccourcis du lanceur (séance suggérée, séances, progression) et widget « Ma semaine » : jours entraînés, objectif, série de semaines et bouton de démarrage de la séance suggérée. |
 | **Profil et paramètres** | Thème sombre (par défaut), clair ou système, couleurs dynamiques Material You, kg ou lb, repos par défaut, son, vibrations, écran allumé pendant la séance, objectif hebdomadaire, gestion des données de démonstration. |
 | **Première utilisation** | Onboarding en 4 écrans : prénom, unité, données de démonstration (activées par défaut). |
 
@@ -266,20 +267,32 @@ Toutes les statistiques sont **calculées à partir de l'historique réel** enre
 
 ## Design system
 
-- Identité « Volt » : vert-jaune électrique sur fond nuit, cyan pour le repos, corail pour la force et or pour les
-  records. Le thème sombre est soigné et activé par défaut ; le thème clair et les couleurs dynamiques sont disponibles.
-- Composants réutilisables : cartes, badges, tuiles de statistiques avec tendance, steppers avec répétition à l'appui
-  long, sélecteurs, états vides, squelettes de chargement, dialogues, glisser-déposer pour `LazyColumn`, anneau de
-  progression.
-- Graphiques interactifs en courbe, barres et sparkline : sélection au toucher ou au glisser, info-bulle, animation
-  d'entrée.
-- Interface pensée pour la salle :
-  - zones tactiles de 56 à 64 dp ;
-  - écran maintenu allumé pendant la séance ;
-  - retours haptiques (désactivables avec les vibrations) ;
-  - chiffres tabulaires pour des chronomètres stables.
-- Accessibilité : écrans edge-to-edge, descriptions de contenu, actions alternatives au glisser-déposer
-  (monter/descendre), contraste élevé.
+Identité « Heat & Chalk » (refonte 2026) : l'effort est chaud, la récupération est froide.
+
+- **Couleurs** : dégradé signature *Heat* (Ember `#FF5F2E` → Blaze → Solar) pour les actions et la progression ;
+  *Glacier* (cyan) pour le repos ; or pour les records. Thème sombre sur fond *Obsidian*, thème clair sur fond *Chalk*.
+  Avec Material You, les dégradés suivent les couleurs du fond d'écran.
+- **Typographie** : Barlow pour le texte, Barlow Condensed (italique noir façon tableau d'affichage) pour les titres et
+  les chiffres, avec des chiffres tabulaires pour les chronomètres. Polices OFL embarquées (`res/font`, licence dans
+  `assets/licenses`).
+- **Tokens** (`core/designsystem/theme`) : `Spacing`, `Motion` (ressorts et durées), `GymPulseTextStyles`
+  (Eyebrow, Metric, Scoreboard), `SlantShape` (étiquettes inclinées), `LocalReduceMotion` (animations décoratives
+  coupées si l'utilisateur a désactivé les animations système).
+- **Composants** : cartes à liseré (sans ombre), carte héro éclairée, `BigActionButton` en dégradé, `SegmentedControl`,
+  `ScreenHeader`, `SlantTag`/`HeatTag`, `LiveDot`, `HeatBar`, anneau de progression en dégradé, `ambientGlow`
+  (lumière d'ambiance qui « respire » pendant le repos), états vides animés, squelettes à reflet, confettis.
+- **Navigation** : 4 destinations (Aujourd'hui, Séances, Progrès, Profil) dans un dock flottant autour du bouton
+  central **Pulse** ⚡ : un appui ouvre le démarrage rapide, un appui long lance la séance suggérée, et pendant une séance
+  il affiche sa progression et y ramène. Les programmes et les exercices sont regroupés dans « Séances ». Sur écran
+  large (≥ 600 dp), le dock devient un rail latéral et le contenu garde une largeur lisible.
+- **Mode entraînement immersif** : l'ambiance passe du chaud (effort) au froid (repos), le compteur de repos devient
+  le héros de l'écran, un flash salue chaque série validée, et les valeurs se règlent en glissant le doigt sur le
+  chiffre (cran haptique à chaque pas).
+- **Fonctions natives** : retours haptiques, raccourcis du lanceur (séance suggérée, séances, progression), widget
+  « Ma semaine » (Glance) avec démarrage de la séance suggérée, partage du récapitulatif en image, thèmes clair et
+  sombre, couleurs dynamiques.
+- **Accessibilité** : zones tactiles de 56 à 64 dp, descriptions de contenu, actions alternatives aux gestes (appui
+  long, glisser-déposer), respect du réglage « supprimer les animations ».
 
 ## Tests
 

@@ -1,6 +1,16 @@
 package com.gympulse.app.presentation.common
 
 import android.Manifest
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.LiveDot
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
+import com.gympulse.app.core.designsystem.theme.Spacing
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -118,10 +128,12 @@ fun LocationSelectorChip(
         viewModel.auto()
     }
 
+    val located = context.location != null
     Surface(
         onClick = { showSheet = true },
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
         modifier = modifier,
     ) {
         Row(
@@ -134,13 +146,29 @@ fun LocationSelectorChip(
                 Icon(
                     context.location?.type?.icon() ?: Icons.Rounded.Place,
                     contentDescription = null,
-                    tint = if (context.location != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (located) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
             }
-            Spacer(Modifier.size(6.dp))
-            Text(context.summary(), style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Icon(Icons.Rounded.ExpandMore, contentDescription = "Changer de lieu", modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(Spacing.sm))
+            Text(
+                context.summary(),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (located && context.source == LocationSource.AUTO) {
+                Spacer(Modifier.size(6.dp))
+                LiveDot(color = GymPulseTheme.extendedColors.success, size = 6.dp)
+            }
+            Spacer(Modifier.size(Spacing.xs))
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = "Changer de lieu",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 
@@ -150,18 +178,24 @@ fun LocationSelectorChip(
                 Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = Spacing.lg)
                     .navigationBarsPadding()
-                    .padding(bottom = 16.dp),
+                    .padding(bottom = Spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                Text("Où vous entraînez-vous ?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 8.dp))
-                Text(
-                    "Les séances proposées s'adaptent au matériel disponible.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
-                Spacer(Modifier.height(12.dp))
+                Column(Modifier.padding(horizontal = Spacing.sm)) {
+                    Eyebrow("Lieu d'entraînement")
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text("Où vous entraînez-vous ?", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text(
+                        "Les séances proposées s'adaptent au matériel disponible.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(Spacing.sm))
+                SheetOption(selected = context.source != LocationSource.MANUAL) {
                 ListRow(
                     title = "Détection automatique",
                     subtitle = when {
@@ -185,8 +219,13 @@ fun LocationSelectorChip(
                         showSheet = false
                     },
                 )
+                }
+                if (locations.isNotEmpty()) {
+                    Eyebrow("Mes lieux", modifier = Modifier.padding(start = Spacing.sm, top = Spacing.md, bottom = Spacing.xs))
+                }
                 locations.forEach { location ->
                     val selected = context.source == LocationSource.MANUAL && context.location?.id == location.id
+                    SheetOption(selected = selected) {
                     ListRow(
                         title = location.name,
                         subtitle = "${location.availableEquipment.size} équipements",
@@ -199,6 +238,7 @@ fun LocationSelectorChip(
                             showSheet = false
                         },
                     )
+                    }
                 }
                 if (locations.isEmpty()) {
                     ListRow(
@@ -207,6 +247,7 @@ fun LocationSelectorChip(
                         leading = { IconBadge(Icons.Rounded.LocationOff, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     )
                 }
+                HorizontalDivider(Modifier.padding(vertical = Spacing.sm), color = GymPulseTheme.extendedColors.hairline)
                 ListRow(
                     title = "Gérer les lieux",
                     leading = { IconBadge(Icons.Rounded.Settings, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -218,4 +259,14 @@ fun LocationSelectorChip(
             }
         }
     }
+}
+
+/** Highlights the currently active option of the picker sheet with a soft tinted container. */
+@Composable
+private fun SheetOption(selected: Boolean, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null,
+    ) { content() }
 }

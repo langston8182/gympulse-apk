@@ -1,6 +1,17 @@
 package com.gympulse.app.presentation.sessions
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import com.gympulse.app.core.designsystem.components.BigActionButton
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
+import com.gympulse.app.core.designsystem.theme.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -196,11 +207,13 @@ private fun EditorList(
     val form = state.form
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         item(key = "name") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            EvoCard(contentPadding = PaddingValues(Spacing.lg)) {
+                Eyebrow("Identité")
+                Spacer(Modifier.height(Spacing.sm))
                 OutlinedTextField(
                     value = form.name,
                     onValueChange = viewModel::setName,
@@ -216,27 +229,36 @@ private fun EditorList(
                     value = form.description,
                     onValueChange = viewModel::setDescription,
                     label = { Text("Description (facultatif)") },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                     maxLines = 4,
                 )
             }
         }
         item(key = "goal") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionHeader("Objectif")
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Eyebrow("Objectif")
                 PillSelector(TrainingGoal.entries, form.goal, viewModel::setGoal, label = { it.label })
             }
         }
         if (state.locations.isNotEmpty()) {
             item(key = "locations") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionHeader("Lieux compatibles", subtitle = "La séance sera proposée en priorité dans ces lieux")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    Eyebrow("Lieux compatibles")
+                    Text(
+                        "La séance sera proposée en priorité dans ces lieux",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         state.locations.forEach { location ->
+                            val selected = location.id in form.locationIds
                             FilterChip(
-                                selected = location.id in form.locationIds,
+                                selected = selected,
                                 onClick = { viewModel.toggleLocation(location.id) },
                                 label = { Text(location.name) },
+                                leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
+                                shape = RoundedCornerShape(50),
+                                colors = inverseChipColors(),
                             )
                         }
                     }
@@ -244,7 +266,7 @@ private fun EditorList(
             }
         }
         item(key = "exercises-header") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                 SectionHeader("Exercices (${form.blocks.size})", modifier = Modifier.weight(1f))
                 if (form.blocks.size > 1) {
                     TextButton(onClick = onReorder) {
@@ -266,7 +288,12 @@ private fun EditorList(
             )
         }
         item(key = "add") {
-            OutlinedButton(onClick = onAddExercises, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            OutlinedButton(
+                onClick = onAddExercises,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+            ) {
                 Icon(Icons.Rounded.Add, null)
                 Spacer(Modifier.width(8.dp))
                 Text("Ajouter des exercices")
@@ -288,10 +315,16 @@ private fun ExerciseBlockCard(
     var customRest by remember { mutableStateOf(false) }
     var setRestIndex by remember { mutableStateOf<Int?>(null) }
     val timed = block.exercise.type == ExerciseType.DURATION
-    EvoCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+    EvoCard(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.lg)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (index + 1).toString().padStart(2, '0'),
+                style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(34.dp),
+            )
             ExerciseImage(block.exercise.imageUri, size = 44.dp, shape = RoundedCornerShape(14.dp))
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
                 Text(block.exercise.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -326,9 +359,9 @@ private fun ExerciseBlockCard(
                 }
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text("Repos après chaque série", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.lg))
+        Eyebrow("Repos après chaque série")
+        Spacer(Modifier.height(Spacing.sm))
         val restOptions = (restPresets + block.restSeconds).distinct().sorted()
         PillSelector(
             options = restOptions + -1,
@@ -336,7 +369,9 @@ private fun ExerciseBlockCard(
             onSelect = { if (it == -1) customRest = true else viewModel.setRest(block.uid, it) },
             label = { if (it == -1) "Autre…" else Formatters.seconds(it) },
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(Spacing.lg))
+        HorizontalDivider(color = GymPulseTheme.extendedColors.hairline)
+        Spacer(Modifier.height(Spacing.md))
         Row(verticalAlignment = Alignment.CenterVertically) {
             HeaderCell("Série", Modifier.width(44.dp))
             if (timed) {
@@ -353,13 +388,22 @@ private fun ExerciseBlockCard(
         block.sets.forEachIndexed { setIndex, row ->
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${setIndex + 1}",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.width(44.dp),
-                    textAlign = TextAlign.Center,
-                )
+                Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${setIndex + 1}",
+                            style = MaterialTheme.typography.titleSmall.merge(TabularNumbers),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
                 if (timed) {
                     CompactNumberField(
                         value = row.duration,
@@ -392,7 +436,7 @@ private fun ExerciseBlockCard(
                 Surface(
                     onClick = { setRestIndex = setIndex },
                     shape = RoundedCornerShape(12.dp),
-                    color = if (row.restSeconds != null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    color = if (row.restSeconds != null) GymPulseTheme.extendedColors.rest.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.width(72.dp).height(48.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -458,8 +502,8 @@ private fun ExerciseBlockCard(
 @Composable
 private fun HeaderCell(text: String, modifier: Modifier) {
     Text(
-        text,
-        style = MaterialTheme.typography.labelMedium,
+        text.uppercase(),
+        style = GymPulseTextStyles.Eyebrow,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier,
         textAlign = TextAlign.Center,
@@ -477,7 +521,7 @@ private fun CompactNumberField(
     modifier: Modifier,
     decimal: Boolean = false,
 ) {
-    val textStyle = MaterialTheme.typography.titleMedium.merge(TabularNumbers).copy(
+    val textStyle = MaterialTheme.typography.titleLarge.merge(TabularNumbers).copy(
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
         fontWeight = FontWeight.SemiBold,
@@ -510,29 +554,44 @@ private fun ReorderList(state: SessionEditState, onMove: (Int, Int) -> Unit, onD
     val listState = rememberLazyListState()
     val reorder = rememberReorderableListState(listState, onMove = onMove)
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Maintenez la poignée et faites glisser pour changer l'ordre.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Button(onClick = onDone) { Text("Terminé") }
+        Row(Modifier.padding(horizontal = Spacing.gutter, vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Eyebrow("Réorganiser", color = MaterialTheme.colorScheme.primary)
+                Text(
+                    "Maintenez la poignée et faites glisser pour changer l'ordre.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(Spacing.md))
+            Button(
+                onClick = onDone,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                ),
+            ) { Text("Terminé") }
         }
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = Spacing.gutter, vertical = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             modifier = Modifier.fillMaxHeight(),
         ) {
             itemsIndexed(state.form.blocks, key = { _, block -> block.uid }) { index, block ->
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
                     modifier = Modifier.fillMaxWidth().reorderableItem(reorder, block.uid),
                 ) {
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${index + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(28.dp))
+                    Row(Modifier.padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            (index + 1).toString().padStart(2, '0'),
+                            style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(34.dp),
+                        )
                         ExerciseImage(block.exercise.imageUri, size = 40.dp, shape = RoundedCornerShape(12.dp))
                         Spacer(Modifier.width(12.dp))
                         Text(block.exercise.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -570,8 +629,11 @@ private fun ExercisePickerSheet(
     var selected by remember { mutableStateOf<List<Exercise>>(emptyList()) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetGesturesEnabled = false) {
         Column(Modifier.fillMaxHeight(0.92f)) {
-            Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ajouter des exercices", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Row(Modifier.padding(horizontal = Spacing.gutter), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Eyebrow("Bibliothèque")
+                    Text("Ajouter des exercices", style = MaterialTheme.typography.headlineSmall)
+                }
                 TextButton(onClick = onCreateExercise) {
                     Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -604,16 +666,23 @@ private fun ExercisePickerSheet(
                 )
             }
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
-                    Button(
+                Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(Spacing.lg)) {
+                    BigActionButton(
+                        text = if (selected.isEmpty()) "Sélectionnez des exercices" else "Ajouter ${selected.size} exercice(s)",
                         onClick = { onConfirm(selected) },
                         enabled = selected.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                    ) {
-                        Text(if (selected.isEmpty()) "Sélectionnez des exercices" else "Ajouter ${selected.size} exercice(s)")
-                    }
+                        icon = Icons.Rounded.Add,
+                    )
                 }
             }
         }
     }
 }
+
+/** Selected chips use the inverse surface, keeping the accent color for actions. */
+@Composable
+private fun inverseChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+    selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+    selectedLeadingIconColor = MaterialTheme.colorScheme.inverseOnSurface,
+)

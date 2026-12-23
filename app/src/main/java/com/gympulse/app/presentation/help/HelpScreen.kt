@@ -1,6 +1,27 @@
 package com.gympulse.app.presentation.help
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.MailOutline
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.GradientCard
+import com.gympulse.app.core.designsystem.components.HeatTag
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
+import com.gympulse.app.core.designsystem.theme.Motion
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +32,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CloudSync
@@ -144,38 +164,63 @@ fun HelpScreen(onBack: () -> Unit) {
     Scaffold(topBar = { EvoTopBar(title = "Aide", onBack = onBack) }) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item {
-                Text(
-                    "Touchez un sujet pour afficher l'explication.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
+                GradientCard(modifier = Modifier.padding(bottom = Spacing.sm)) {
+                    Eyebrow("Guide", color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(Spacing.xs))
+                    Text("Prendre en main GymPulse", style = MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.height(Spacing.sm))
+                    Text(
+                        "Touchez un sujet pour afficher l'explication.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(Spacing.lg))
+                    HeatTag("${topics.size} sujets", icon = Icons.Rounded.AutoStories)
+                }
             }
-            items(topics, key = { it.title }) { topic -> TopicCard(topic) }
+            item { Eyebrow("Sujets", modifier = Modifier.padding(start = Spacing.xs)) }
+            itemsIndexed(topics, key = { _, topic -> topic.title }) { index, topic -> TopicCard(index, topic) }
             item {
-                Text(
-                    "Une question ou un souci ? Écrivez à cyril.marchive@gmail.com.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                EvoCard(modifier = Modifier.padding(top = Spacing.sm), contentPadding = PaddingValues(Spacing.lg)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.MailOutline, size = 40.dp, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(Spacing.md))
+                        SelectionContainer {
+                            Text(
+                                "Une question ou un souci ? Écrivez à cyril.marchive@gmail.com.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TopicCard(topic: HelpTopic) {
+private fun TopicCard(index: Int, topic: HelpTopic) {
     var expanded by rememberSaveable(topic.title) { mutableStateOf(false) }
-    EvoCard(onClick = { expanded = !expanded }, contentPadding = PaddingValues(16.dp)) {
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, Motion.snappy(), label = "chevron")
+    EvoCard(
+        onClick = { expanded = !expanded },
+        contentPadding = PaddingValues(Spacing.lg),
+        border = if (expanded) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(topic.icon, size = 44.dp)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
+                Text(
+                    "%02d".format(index + 1),
+                    style = GymPulseTextStyles.Eyebrow,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(topic.title, style = MaterialTheme.typography.titleMedium)
                 Text(topic.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -183,20 +228,32 @@ private fun TopicCard(topic: HelpTopic) {
                 Icons.Rounded.ExpandMore,
                 contentDescription = if (expanded) "Réduire" else "Développer",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                modifier = Modifier.rotate(rotation),
             )
         }
         AnimatedVisibility(expanded) {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                topic.steps.forEachIndexed { index, step ->
-                    Row(verticalAlignment = Alignment.Top) {
-                        Text(
-                            "${index + 1}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.width(24.dp),
-                        )
-                        Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth().padding(top = Spacing.lg)) {
+                HorizontalDivider(color = GymPulseTheme.extendedColors.hairline)
+                Spacer(Modifier.height(Spacing.lg))
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    topic.steps.forEachIndexed { stepIndex, step ->
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(
+                                Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.inverseSurface),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "${stepIndex + 1}",
+                                    style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                )
+                            }
+                            Spacer(Modifier.width(Spacing.md))
+                            Text(step, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

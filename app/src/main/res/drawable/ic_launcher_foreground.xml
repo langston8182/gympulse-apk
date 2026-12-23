@@ -1,28 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- GymPulse mark: a forward-leaning bolt (effort) crossing a pulse line, painted with the heat gradient. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Dumbbell -->
-    <path
-        android:fillColor="#FFD4FF3A"
-        android:pathData="M31,44h5a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-5a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2z" />
-    <path
-        android:fillColor="#FFD4FF3A"
-        android:pathData="M39,40h5a2,2 0,0 1,2 2v24a2,2 0,0 1,-2 2h-5a2,2 0,0 1,-2 -2v-24a2,2 0,0 1,2 -2z" />
-    <path
-        android:fillColor="#FFD4FF3A"
-        android:pathData="M64,40h5a2,2 0,0 1,2 2v24a2,2 0,0 1,-2 2h-5a2,2 0,0 1,-2 -2v-24a2,2 0,0 1,2 -2z" />
-    <path
-        android:fillColor="#FFD4FF3A"
-        android:pathData="M72,44h5a2,2 0,0 1,2 2v16a2,2 0,0 1,-2 2h-5a2,2 0,0 1,-2 -2v-16a2,2 0,0 1,2 -2z" />
-    <!-- Rising pulse line as the bar -->
+    <path android:pathData="M58,30 L40,57 L52,57 L47,78 L68,48 L56,48 L61,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="40" android:startY="78" android:endX="66" android:endY="30" android:type="linear">
+                <item android:offset="0" android:color="#FFFF5F2E" />
+                <item android:offset="0.55" android:color="#FFFF8A2B" />
+                <item android:offset="1" android:color="#FFFFC23D" />
+            </gradient>
+        </aapt:attr>
+    </path>
     <path
         android:fillColor="#00000000"
-        android:pathData="M46,58 L51,58 L54,50 L57,62 L60,54 L62,54"
-        android:strokeWidth="3.2"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:pathData="M28,62 L36,62 M72,46 L80,46"
+        android:strokeWidth="3"
+        android:strokeColor="#FFF3F1EE"
+        android:strokeLineCap="round" />
 </vector>

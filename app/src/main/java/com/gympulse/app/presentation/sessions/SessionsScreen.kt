@@ -35,6 +35,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.Check
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.style.TextOverflow
 import com.gympulse.app.core.designsystem.components.EvoCard
@@ -196,18 +201,24 @@ private fun SessionsList(
             onAction = onCreateSession,
         )
         else -> LazyColumn(
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.xs, bottom = Spacing.dockClearance),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             item(key = "filters") {
                 PillSelector(options = SessionFilter.entries, selected = state.filter, onSelect = onFilter, label = { it.label })
             }
             if (state.totalCount > 1) {
                 item(key = "reorder") {
-                    TextButton(onClick = { onReorder(true) }) {
-                        Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Réorganiser mes séances")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow(
+                            "${state.groups.sumOf { it.sessions.size }} séance(s) affichée(s)",
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { onReorder(true) }) {
+                            Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Réorganiser mes séances")
+                        }
                     }
                 }
             }
@@ -227,7 +238,7 @@ private fun SessionsList(
                     SectionHeader(
                         group.title,
                         subtitle = if (group.isCurrent) "Lieu actuel · ${group.sessions.size} séance(s)" else "${group.sessions.size} séance(s)",
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(top = Spacing.sm),
                     )
                 }
                 items(group.sessions, key = { "${group.key}-${it.id}" }) { session ->
@@ -241,7 +252,7 @@ private fun SessionsList(
                     )
                 }
             }
-            item(key = "spacer") { Spacer(Modifier.fillMaxWidth().height(8.dp)) }
+            item(key = "spacer") { Spacer(Modifier.fillMaxWidth().height(Spacing.sm)) }
         }
     }
 }
@@ -303,20 +314,36 @@ private fun ReorderList(state: SessionsState, onDone: () -> Unit, onSaveOrder: (
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.xs, bottom = Spacing.dockClearance),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         item(key = HEADER_KEY) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Ordre des séances", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Maintenez la poignée et glissez, lieu par lieu. Cet ordre est repris sur l'accueil.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            EvoCard(color = MaterialTheme.colorScheme.surfaceContainerHigh, contentPadding = PaddingValues(Spacing.lg)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("Mode réorganisation", color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Ordre des séances", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Maintenez la poignée et glissez, lieu par lieu. Cet ordre est repris sur l'accueil.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                    Button(
+                        onClick = onDone,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        ),
+                    ) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Terminé")
+                    }
                 }
-                Button(onClick = onDone) { Text("Terminé") }
             }
         }
         items(rows, key = { it.key }) { row ->
@@ -324,7 +351,7 @@ private fun ReorderList(state: SessionsState, onDone: () -> Unit, onSaveOrder: (
                 is ReorderRow.Header -> SectionHeader(
                     row.group.title,
                     subtitle = if (row.group.isCurrent) "Lieu actuel" else null,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(top = Spacing.md),
                 )
                 is ReorderRow.Item -> {
                     val siblings = rows.filterIsInstance<ReorderRow.Item>().filter { it.groupKey == row.groupKey }
@@ -346,12 +373,18 @@ private fun ReorderList(state: SessionsState, onDone: () -> Unit, onSaveOrder: (
                                     },
                                 )
                             },
-                        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 8.dp),
+                        contentPadding = PaddingValues(start = Spacing.lg, top = Spacing.md, end = Spacing.xs, bottom = Spacing.md),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${index + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(28.dp))
+                            Text(
+                                (index + 1).toString().padStart(2, '0'),
+                                style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.width(36.dp),
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(row.session.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(Spacing.xs))
                                 GoalBadge(row.session.trainingGoal)
                             }
                             Icon(

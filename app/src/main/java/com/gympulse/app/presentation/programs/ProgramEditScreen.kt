@@ -1,5 +1,14 @@
 package com.gympulse.app.presentation.programs
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.FilterChipDefaults
+import com.gympulse.app.core.designsystem.components.BigActionButton
+import com.gympulse.app.core.designsystem.components.EvoCard
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.GymPulseTheme
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -119,11 +128,13 @@ fun ProgramEditScreen(
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.xxxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             ) {
                 item(key = "fields") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    EvoCard(contentPadding = PaddingValues(Spacing.lg)) {
+                        Eyebrow("Identité")
+                        Spacer(Modifier.height(Spacing.sm))
                         OutlinedTextField(
                             value = state.form.name,
                             onValueChange = viewModel::setName,
@@ -140,26 +151,34 @@ fun ProgramEditScreen(
                             onValueChange = viewModel::setDescription,
                             label = { Text("Description (facultatif)") },
                             maxLines = 4,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                         )
                     }
                 }
                 item(key = "goal") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionHeader("Objectif")
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Eyebrow("Objectif")
                         PillSelector(TrainingGoal.entries, state.form.goal, viewModel::setGoal, label = { it.label })
                     }
                 }
                 item(key = "locations") {
                     if (state.locations.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SectionHeader("Lieux compatibles")
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            Eyebrow("Lieux compatibles")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 state.locations.forEach { location ->
+                                    val selected = location.id in state.form.locationIds
                                     FilterChip(
-                                        selected = location.id in state.form.locationIds,
+                                        selected = selected,
                                         onClick = { viewModel.toggleLocation(location.id) },
                                         label = { Text(location.name) },
+                                        leadingIcon = if (selected) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
+                                        shape = RoundedCornerShape(50),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+                                            selectedLabelColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                            selectedLeadingIconColor = MaterialTheme.colorScheme.inverseOnSurface,
+                                        ),
                                     )
                                 }
                             }
@@ -170,19 +189,28 @@ fun ProgramEditScreen(
                     SectionHeader(
                         "Séances (${state.form.sessions.size})",
                         subtitle = if (state.form.sessions.size > 1) "Faites glisser la poignée pour changer l'ordre du cycle" else null,
+                        modifier = Modifier.padding(top = Spacing.sm),
                     )
                 }
                 itemsIndexed(state.form.sessions, key = { _, session -> "s-${session.id}" }) { index, session ->
                     val key = "s-${session.id}"
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
+                        border = BorderStroke(1.dp, GymPulseTheme.extendedColors.hairline),
                         modifier = Modifier.fillMaxWidth().reorderableItem(reorder, key),
                     ) {
-                        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("${index + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(24.dp))
+                        Row(Modifier.padding(start = Spacing.lg, end = 4.dp, top = Spacing.md, bottom = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.width(40.dp)) {
+                                Eyebrow("Jour")
+                                Text(
+                                    (index + 1).toString().padStart(2, '0'),
+                                    style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                             Column(Modifier.weight(1f)) {
-                                Text(session.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(session.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     "${session.exercises.size} exercices · ~${Formatters.duration(session.estimatedDurationSeconds * 1000L)}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -208,7 +236,12 @@ fun ProgramEditScreen(
                     }
                 }
                 item(key = "add") {
-                    OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    OutlinedButton(
+                        onClick = { showPicker = true },
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    ) {
                         Icon(Icons.Rounded.Add, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Ajouter des séances")
@@ -222,8 +255,11 @@ fun ProgramEditScreen(
         var selected by remember { mutableStateOf(state.form.sessions.map { it.id }.toSet()) }
         ModalBottomSheet(onDismissRequest = { showPicker = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), sheetGesturesEnabled = false) {
             Column(Modifier.fillMaxHeight(0.85f)) {
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Séances du programme", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Row(Modifier.padding(horizontal = Spacing.gutter), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Eyebrow("Cycle")
+                        Text("Séances du programme", style = MaterialTheme.typography.headlineSmall)
+                    }
                     TextButton(onClick = {
                         showPicker = false
                         onCreateSession()
@@ -241,14 +277,15 @@ fun ProgramEditScreen(
                         )
                     }
                 }
-                Box(Modifier.navigationBarsPadding().padding(16.dp)) {
-                    Button(
+                Box(Modifier.navigationBarsPadding().padding(Spacing.lg)) {
+                    BigActionButton(
+                        text = "Valider (${selected.size})",
                         onClick = {
                             viewModel.setSelectedSessions(selected)
                             showPicker = false
                         },
-                        modifier = Modifier.fillMaxWidth().height(56.dp),
-                    ) { Text("Valider (${selected.size})") }
+                        icon = Icons.Rounded.Check,
+                    )
                 }
             }
         }

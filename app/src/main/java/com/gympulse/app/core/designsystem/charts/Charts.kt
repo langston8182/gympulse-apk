@@ -21,12 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -66,7 +68,7 @@ private data class ChartColors(
 @Composable
 private fun chartColors(line: Color) = ChartColors(
     line = line,
-    grid = MaterialTheme.colorScheme.outlineVariant,
+    grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
     label = MaterialTheme.colorScheme.onSurfaceVariant,
     tooltipBackground = MaterialTheme.colorScheme.inverseSurface,
     tooltipText = MaterialTheme.colorScheme.inverseOnSurface,
@@ -182,8 +184,16 @@ fun LineChart(
                 close()
             }
             clipRect(left = 0f, right = clipRight + 2f) {
-                drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.32f), color.copy(alpha = 0f)), startY = top, endY = bottom))
-                drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(
+                    area,
+                    Brush.verticalGradient(
+                        listOf(color.copy(alpha = 0.34f), color.copy(alpha = 0.12f), color.copy(alpha = 0f)),
+                        startY = top,
+                        endY = bottom,
+                    ),
+                )
+                drawPath(line, color.copy(alpha = 0.18f), style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(line, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
         offsets.forEachIndexed { index, offset ->
@@ -270,16 +280,36 @@ fun BarChart(
             val fullHeight = (chartHeight * (point.value / yMax)).toFloat()
             val barHeight = if (point.value > 0) max(fullHeight * progress.value, 3.dp.toPx()) else 2.dp.toPx()
             val isHighlighted = selected == index || (selected == null && highlightLast && index == points.lastIndex)
-            val barColor = when {
-                point.value <= 0 -> colors.grid
-                isHighlighted -> color
-                else -> color.copy(alpha = 0.45f)
+            if (selected == index) {
+                drawRoundRect(
+                    color = color.copy(alpha = 0.08f),
+                    topLeft = Offset(centerX - slot / 2 + 2.dp.toPx(), top),
+                    size = Size(slot - 4.dp.toPx(), bottom - top),
+                    cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+                )
             }
-            drawRoundRect(
-                color = barColor,
-                topLeft = Offset(centerX - barWidth / 2, bottom - barHeight),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 3, barWidth / 3),
+            val brush = when {
+                point.value <= 0 -> Brush.verticalGradient(listOf(colors.grid, colors.grid))
+                isHighlighted -> Brush.verticalGradient(listOf(color, color.copy(alpha = 0.55f)), startY = bottom - barHeight, endY = bottom)
+                else -> Brush.verticalGradient(listOf(color.copy(alpha = 0.42f), color.copy(alpha = 0.14f)), startY = bottom - barHeight, endY = bottom)
+            }
+            val radius = minOf(barWidth / 2.4f, barHeight)
+            drawPath(
+                Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = centerX - barWidth / 2,
+                            top = bottom - barHeight,
+                            right = centerX + barWidth / 2,
+                            bottom = bottom,
+                            topLeftCornerRadius = CornerRadius(radius, radius),
+                            topRightCornerRadius = CornerRadius(radius, radius),
+                            bottomLeftCornerRadius = CornerRadius(2.dp.toPx().coerceAtMost(barHeight / 2), 2.dp.toPx().coerceAtMost(barHeight / 2)),
+                            bottomRightCornerRadius = CornerRadius(2.dp.toPx().coerceAtMost(barHeight / 2), 2.dp.toPx().coerceAtMost(barHeight / 2)),
+                        ),
+                    )
+                },
+                brush,
             )
         }
         selected?.let { index ->
@@ -317,8 +347,8 @@ fun Sparkline(
             lineTo(offsets.first().x, size.height)
             close()
         }
-        drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.25f), Color.Transparent)))
-        drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+        drawPath(area, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), Color.Transparent)))
+        drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         drawCircle(color, radius = 3.dp.toPx(), center = offsets.last())
     }
 }
@@ -422,5 +452,17 @@ private fun DrawScope.drawTooltip(
     val height = layout.size.height + paddingV * 2
     val x = (anchorX - width / 2).coerceIn(0f, size.width - width)
     drawRoundRect(colors.tooltipBackground, topLeft = Offset(x, top), size = Size(width, height), cornerRadius = CornerRadius(height / 2, height / 2))
+    // Small pointer under the bubble, aimed at the inspected point.
+    val pointer = 5.dp.toPx()
+    val tipX = anchorX.coerceIn(x + height / 2, x + width - height / 2)
+    drawPath(
+        Path().apply {
+            moveTo(tipX - pointer, top + height - 0.5f)
+            lineTo(tipX + pointer, top + height - 0.5f)
+            lineTo(tipX, top + height + pointer)
+            close()
+        },
+        colors.tooltipBackground,
+    )
     drawText(layout, topLeft = Offset(x + paddingH, top + paddingV))
 }

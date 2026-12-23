@@ -1,5 +1,21 @@
 package com.gympulse.app.presentation.sessions
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.theme.GymPulseTextStyles
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -168,11 +184,13 @@ fun SessionDetailScreen(
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val session = state.session
+    val listState = rememberLazyListState()
+    val heroVisible by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
     Scaffold(
         topBar = {
             EvoTopBar(
-                title = "Séance",
+                title = if (heroVisible) "Séance" else session?.name ?: "Séance",
                 onBack = onBack,
                 actions = {
                     if (session != null) {
@@ -204,10 +222,16 @@ fun SessionDetailScreen(
             )
         },
         bottomBar = {
-            if (session != null && session.exercises.isNotEmpty()) {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Box(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        BigActionButton("Démarrer la séance", onClick = { onStartWorkout(session.id) }, icon = Icons.Rounded.PlayArrow)
+            AnimatedVisibility(
+                visible = session != null && session.exercises.isNotEmpty() && !heroVisible,
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                if (session != null) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        Box(Modifier.navigationBarsPadding().padding(horizontal = Spacing.gutter, vertical = Spacing.md)) {
+                            BigActionButton("Démarrer la séance", onClick = { onStartWorkout(session.id) }, icon = Icons.Rounded.PlayArrow)
+                        }
                     }
                 }
             }
@@ -224,13 +248,14 @@ fun SessionDetailScreen(
                 modifier = Modifier.padding(padding),
             )
             else -> LazyColumn(
+                state = listState,
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.sm, bottom = Spacing.xxxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                item(key = "header") { SessionHeader(state, session) }
+                item(key = "header") { SessionHeader(state, session, onStart = { onStartWorkout(session.id) }) }
                 item(key = "exercises-header") {
-                    SectionHeader("Exercices", subtitle = "${session.exercises.size} exercices · ${session.totalSets} séries", modifier = Modifier.padding(top = 8.dp))
+                    SectionHeader("Exercices", subtitle = "${session.exercises.size} exercices · ${session.totalSets} séries", modifier = Modifier.padding(top = Spacing.md))
                 }
                 if (session.exercises.isEmpty()) {
                     item(key = "empty") {
@@ -245,51 +270,19 @@ fun SessionDetailScreen(
                 }
                 itemsIndexed(session.exercises, key = { _, item -> item.id.takeIf { it != 0L } ?: item.order }) { index, item ->
                     val last = state.lastPerformances[item.exerciseId]
-                    EvoCard(onClick = { onOpenExercise(item.exerciseId) }, contentPadding = PaddingValues(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${index + 1}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(24.dp),
-                            )
-                            ExerciseImage(item.exercise.imageUri, size = 52.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(item.exercise.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    SetFormat.targetsSummary(item.sets, item.exercise.type, unit) + SetFormat.loadSuffix(item.exercise.loadMode).takeIf { item.sets.any { it.targetWeightKg != null } }.orEmpty(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Timer, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "Repos ${Formatters.seconds(item.restDurationSeconds)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                        if (item.notes.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(item.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        if (last != null) {
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.History, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    "Dernière fois (${Formatters.relativeDay(last.date).lowercase()}) : ${SetFormat.performedSummary(last.sets, last.type, unit)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                        }
-                    }
+                    ExerciseRowCard(
+                        index = index,
+                        imageUri = item.exercise.imageUri,
+                        name = item.exercise.name,
+                        targets = SetFormat.targetsSummary(item.sets, item.exercise.type, unit) +
+                            SetFormat.loadSuffix(item.exercise.loadMode).takeIf { item.sets.any { it.targetWeightKg != null } }.orEmpty(),
+                        rest = "Repos ${Formatters.seconds(item.restDurationSeconds)}",
+                        notes = item.notes,
+                        last = last?.let {
+                            "Dernière fois (${Formatters.relativeDay(it.date).lowercase()}) : ${SetFormat.performedSummary(it.sets, it.type, unit)}"
+                        },
+                        onClick = { onOpenExercise(item.exerciseId) },
+                    )
                 }
             }
         }
@@ -311,49 +304,125 @@ fun SessionDetailScreen(
 }
 
 @Composable
-private fun SessionHeader(state: SessionDetailState, session: WorkoutSession) {
+private fun SessionHeader(state: SessionDetailState, session: WorkoutSession, onStart: () -> Unit) {
     GradientCard(Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             GoalBadge(session.trainingGoal)
             if (session.isDemo) DemoBadge()
+            Spacer(Modifier.weight(1f))
+            state.compatibility?.let { CompatibilityPill(it.compatibility) }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(session.name, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(Spacing.lg))
+        Eyebrow("Séance")
+        Spacer(Modifier.height(Spacing.xs))
+        Text(session.name, style = MaterialTheme.typography.displaySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (session.description.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.sm))
             Text(session.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            HeaderStat("${session.exercises.size}", "exercices")
-            HeaderStat("${session.totalSets}", "séries")
-            HeaderStat("~${Formatters.duration(session.estimatedDurationSeconds * 1000L)}", "durée")
-            HeaderStat("${state.timesPerformed}", "réalisée(s)")
+        Spacer(Modifier.height(Spacing.xl))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            HeaderStat("${session.exercises.size}", "Exercices", Modifier.weight(1f))
+            HeaderDivider()
+            HeaderStat("${session.totalSets}", "Séries", Modifier.weight(1f))
+            HeaderDivider()
+            HeaderStat("~${Formatters.duration(session.estimatedDurationSeconds * 1000L)}", "Durée", Modifier.weight(1.3f))
+            HeaderDivider()
+            HeaderStat("${state.timesPerformed}", "Fois", Modifier.weight(1f))
         }
-        if (state.lastPerformedAt != null || state.locations.isNotEmpty() || state.compatibility != null || state.programs.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
+        if (state.lastPerformedAt != null || state.locations.isNotEmpty() || state.programs.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.lg))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                state.compatibility?.let { CompatibilityPill(it.compatibility) }
                 state.lastPerformedAt?.let { Pill("Dernière : ${Formatters.relativeDay(it).lowercase()}", icon = Icons.Rounded.History) }
                 state.locations.forEach { Pill(it.name, icon = Icons.Rounded.Place) }
                 state.programs.forEach { Pill(it.name, icon = Icons.AutoMirrored.Rounded.EventNote) }
             }
         }
         state.compatibility?.missingEquipment?.takeIf { it.isNotEmpty() }?.let { missing ->
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.sm))
             Text(
                 "Matériel manquant ici : ${missing.joinToString { it.label }}",
                 style = MaterialTheme.typography.bodySmall,
                 color = GymPulseTheme.extendedColors.warning,
             )
         }
+        if (session.exercises.isNotEmpty()) {
+            Spacer(Modifier.height(Spacing.xl))
+            BigActionButton("Démarrer la séance", onClick = onStart, icon = Icons.Rounded.PlayArrow)
+        }
     }
 }
 
 @Composable
-private fun HeaderStat(value: String, label: String) {
-    Column {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun HeaderStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = GymPulseTextStyles.Metric.copy(fontSize = 26.sp, lineHeight = 28.sp), maxLines = 1)
+        Spacer(Modifier.height(2.dp))
+        Text(label.uppercase(), style = GymPulseTextStyles.Eyebrow, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    }
+}
+
+@Composable
+private fun HeaderDivider() {
+    Box(Modifier.width(1.dp).height(32.dp).background(GymPulseTheme.extendedColors.hairline))
+}
+
+@Composable
+private fun ExerciseRowCard(
+    index: Int,
+    imageUri: String?,
+    name: String,
+    targets: String,
+    rest: String,
+    notes: String,
+    last: String?,
+    onClick: () -> Unit,
+) {
+    EvoCard(onClick = onClick, contentPadding = PaddingValues(Spacing.lg)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                (index + 1).toString().padStart(2, '0'),
+                style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.width(34.dp),
+            )
+            ExerciseImage(imageUri, size = 52.dp)
+            Spacer(Modifier.width(Spacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Text(targets, style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Timer, null, Modifier.size(14.dp), tint = GymPulseTheme.extendedColors.rest)
+                    Spacer(Modifier.width(Spacing.xs))
+                    Text(rest, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (notes.isNotBlank()) {
+            Spacer(Modifier.height(Spacing.sm))
+            Text(notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (last != null) {
+            Spacer(Modifier.height(Spacing.md))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.History, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.secondary)
+                Spacer(Modifier.width(Spacing.sm))
+                Text(last, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+            }
+        }
     }
 }

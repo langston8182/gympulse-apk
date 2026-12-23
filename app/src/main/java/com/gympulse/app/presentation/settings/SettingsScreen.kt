@@ -8,6 +8,37 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.LiveDot
+import com.gympulse.app.core.designsystem.theme.DarkColors
+import com.gympulse.app.core.designsystem.theme.LightColors
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -229,20 +260,22 @@ fun SettingsScreen(
 
     Scaffold(topBar = { EvoTopBar("Paramètres", onBack = onBack) }) { padding ->
         Column(
-            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.gutter).padding(top = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
             SettingsSection("Apparence") {
-                Text("Thème", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                PillSelector(listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM), prefs.themeMode, viewModel::setTheme, label = { it.label })
+                Text("Thème", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(Spacing.md))
+                ThemePicker(prefs.themeMode, viewModel::setTheme)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    SettingsDivider()
                     SwitchRow("Couleurs dynamiques (Material You)", "Utilise les couleurs de votre fond d'écran", Icons.Rounded.Palette, prefs.dynamicColor, viewModel::setDynamicColor)
                 }
             }
             SettingsSection("Unités") {
                 PillSelector(WeightUnit.entries, prefs.weightUnit, viewModel::setUnit, label = { if (it == WeightUnit.KG) "Kilogrammes (kg)" else "Livres (lb)" })
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.sm))
                 Text(
                     "Les charges sont stockées en kg et converties à l'affichage : changer d'unité ne modifie pas vos données.",
                     style = MaterialTheme.typography.bodySmall,
@@ -251,16 +284,27 @@ fun SettingsScreen(
             }
             SettingsSection("Entraînement") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.size(8.dp))
-                    Text("Repos par défaut des nouveaux exercices", style = MaterialTheme.typography.labelLarge)
+                    IconBadge(Icons.Rounded.Timer, size = 36.dp, tint = GymPulseTheme.extendedColors.rest)
+                    Spacer(Modifier.size(Spacing.md))
+                    Column(Modifier.weight(1f)) {
+                        Text("Repos par défaut", style = MaterialTheme.typography.titleSmall)
+                        Text("Appliqué aux nouveaux exercices", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(Formatters.seconds(prefs.defaultRestSeconds), style = MaterialTheme.typography.titleLarge.merge(TabularNumbers))
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.md))
                 PillSelector((restOptions + prefs.defaultRestSeconds).distinct().sorted(), prefs.defaultRestSeconds, viewModel::setRest, label = { Formatters.seconds(it) })
+                Spacer(Modifier.height(Spacing.sm))
+                SettingsDivider()
                 SwitchRow("Son de fin de repos", null, Icons.AutoMirrored.Rounded.VolumeUp, prefs.soundEnabled, viewModel::setSound)
+                SettingsDivider()
                 SwitchRow("Vibrations", "Fin de repos et retours haptiques", Icons.Rounded.Vibration, prefs.vibrationEnabled, viewModel::setVibration)
+                SettingsDivider()
                 SwitchRow("Garder l'écran allumé", "Pendant une séance", Icons.Rounded.ScreenLockPortrait, prefs.keepScreenOn, viewModel::setKeepScreenOn)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SettingsDivider()
+                Row(Modifier.fillMaxWidth().padding(top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Rounded.Flag, size = 36.dp)
+                    Spacer(Modifier.size(Spacing.md))
                     Column(Modifier.weight(1f)) {
                         Text("Objectif hebdomadaire", style = MaterialTheme.typography.titleSmall)
                         Text("${prefs.weeklyGoal} séance(s) par semaine", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -268,7 +312,12 @@ fun SettingsScreen(
                     FilledTonalIconButton(onClick = { viewModel.setWeeklyGoal(prefs.weeklyGoal - 1) }, enabled = prefs.weeklyGoal > 1) {
                         Icon(Icons.Rounded.Remove, contentDescription = "Diminuer l'objectif")
                     }
-                    Text("${prefs.weeklyGoal}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 12.dp))
+                    Text(
+                        "${prefs.weeklyGoal}",
+                        style = MaterialTheme.typography.titleLarge.merge(TabularNumbers),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.width(36.dp),
+                    )
                     FilledTonalIconButton(onClick = { viewModel.setWeeklyGoal(prefs.weeklyGoal + 1) }, enabled = prefs.weeklyGoal < 14) {
                         Icon(Icons.Rounded.Add, contentDescription = "Augmenter l'objectif")
                     }
@@ -292,6 +341,7 @@ fun SettingsScreen(
                         locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     }) { Text("Autoriser l'accès à la position") }
                 }
+                SettingsDivider()
                 ListRow(
                     title = "Gérer les lieux",
                     leading = { IconBadge(Icons.Rounded.Place, size = 36.dp) },
@@ -321,11 +371,16 @@ fun SettingsScreen(
             }
             if (viewModel.supportsSignOut) SettingsSection("Compte") {
                 val email by viewModel.accountEmail.collectAsStateWithLifecycle()
-                Text(
-                    email?.let { "Connecté avec $it" } ?: "Connecté",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(Icons.Rounded.AccountCircle, size = 36.dp)
+                    Spacer(Modifier.size(Spacing.md))
+                    Text(
+                        email?.let { "Connecté avec $it" } ?: "Connecté",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(Spacing.lg))
                 OutlinedButton(onClick = { confirmSignOut = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Text("Se déconnecter")
                 }
@@ -350,11 +405,22 @@ fun SettingsScreen(
                     sync.lastSyncAt != null -> "Synchronisé à ${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(sync.lastSyncAt!!))}."
                     else -> "Pas encore synchronisé."
                 }
-                Text(
-                    "Environnement : ${BuildConfig.API_ENV}. $status",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (sync.error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LiveDot(
+                        color = when {
+                            sync.error != null -> MaterialTheme.colorScheme.error
+                            sync.running -> MaterialTheme.colorScheme.primary
+                            else -> GymPulseTheme.extendedColors.success
+                        },
+                        animated = sync.running,
+                    )
+                    Spacer(Modifier.size(Spacing.sm))
+                    Text(
+                        "Environnement : ${BuildConfig.API_ENV}. $status",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (sync.error == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (BuildConfig.API_ENV != "prod") {
                     viewModel.apiUserId?.let { id ->
                         SelectionContainer {
@@ -376,7 +442,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Spacing.md))
                 OutlinedButton(onClick = viewModel::syncNow, enabled = !sync.running, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.Rounded.Sync, null)
                     Spacer(Modifier.size(8.dp))
@@ -389,7 +455,7 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(Spacing.md))
                 if (demoWorking) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -411,7 +477,7 @@ fun SettingsScreen(
                     leading = { IconBadge(Icons.Rounded.CloudOff, size = 36.dp) },
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(Spacing.xxl))
         }
     }
 
@@ -462,9 +528,99 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        EvoCard(contentPadding = PaddingValues(16.dp), content = content)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Eyebrow(title, modifier = Modifier.padding(start = Spacing.xs).semantics { heading() })
+        EvoCard(contentPadding = PaddingValues(Spacing.lg), content = content)
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(Modifier.padding(vertical = Spacing.xs), color = GymPulseTheme.extendedColors.hairline)
+}
+
+/** Light / dark / system as three miniature screens rather than words. */
+@Composable
+private fun ThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM).forEach { mode ->
+            ThemeSwatch(mode, mode == selected, { onSelect(mode) }, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(mode: ThemeMode, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(18.dp)
+    val borderColor by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else GymPulseTheme.extendedColors.hairline,
+        label = "swatch-border",
+    )
+    Column(
+        modifier
+            .clip(shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.78f)
+                .clip(shape)
+                .border(if (selected) 2.dp else 1.dp, borderColor, shape),
+        ) {
+            when (mode) {
+                ThemeMode.LIGHT -> MiniScreen(LightColors, Modifier.fillMaxSize())
+                ThemeMode.DARK -> MiniScreen(DarkColors, Modifier.fillMaxSize())
+                ThemeMode.SYSTEM -> Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { MiniScreen(LightColors, Modifier.requiredWidth(80.dp).fillMaxHeight().align(Alignment.TopStart)) }
+                    Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) { MiniScreen(DarkColors, Modifier.requiredWidth(80.dp).fillMaxHeight().align(Alignment.TopEnd)) }
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Text(
+            mode.label,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** A tiny abstract screen painted with [scheme]: header bar, heat hero, two cards. */
+@Composable
+private fun MiniScreen(scheme: ColorScheme, modifier: Modifier = Modifier) {
+    val heat = GymPulseTheme.extendedColors.heat
+    Column(
+        modifier.background(scheme.background).padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.fillMaxWidth(0.55f).height(6.dp).clip(CircleShape).background(scheme.onBackground.copy(alpha = 0.8f)))
+        Box(Modifier.fillMaxWidth().height(22.dp).clip(RoundedCornerShape(6.dp)).background(Brush.horizontalGradient(heat)))
+        repeat(2) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(scheme.surfaceContainer)
+                    .border(0.5.dp, scheme.outlineVariant, RoundedCornerShape(5.dp)),
+            )
+        }
     }
 }
 
@@ -476,13 +632,21 @@ private fun SwitchRow(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.size(12.dp))
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBadge(icon, size = 36.dp, tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.size(Spacing.md))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Spacer(Modifier.size(Spacing.sm))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

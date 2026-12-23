@@ -16,6 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.IconBadge
+import com.gympulse.app.core.designsystem.theme.Spacing
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -130,16 +138,19 @@ fun HistoryDetailScreen(
             )
             else -> LazyColumn(
                 modifier = Modifier.padding(padding).fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.xs, bottom = Spacing.xxxl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             ) {
-                item(key = "header") { Header(execution) }
+                item(key = "header") { Header(execution, unit) }
                 item(key = "totals") { Totals(execution, unit) }
                 if (state.records.isNotEmpty()) {
                     item(key = "records") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                             SectionHeader("Records battus", subtitle = "${state.records.size} record(s) lors de cette séance")
-                            EvoCard(contentPadding = PaddingValues(16.dp)) {
+                            EvoCard(
+                                contentPadding = PaddingValues(Spacing.lg),
+                                border = BorderStroke(1.dp, GymPulseTheme.extendedColors.record.copy(alpha = 0.45f)),
+                            ) {
                                 state.records.forEachIndexed { index, record ->
                                     if (index > 0) Spacer(Modifier.height(12.dp))
                                     RecordRow(record, unit)
@@ -148,19 +159,21 @@ fun HistoryDetailScreen(
                         }
                     }
                 }
-                item(key = "exercises-header") { SectionHeader("Exercices") }
-                items(orderedExercises, key = { it.key }) { exercise ->
-                    ExerciseCard(exercise, unit, executionOrder[exercise.key].orEmpty(), onOpen = exercise.exerciseId?.let { id -> { onOpenExercise(id) } })
+                item(key = "exercises-header") {
+                    SectionHeader("Exercices", subtitle = "${orderedExercises.size} exercice(s), dans l'ordre réalisé")
+                }
+                itemsIndexed(orderedExercises, key = { _, it -> it.key }) { index, exercise ->
+                    ExerciseCard(index, exercise, unit, executionOrder[exercise.key].orEmpty(), onOpen = exercise.exerciseId?.let { id -> { onOpenExercise(id) } })
                 }
                 if (execution.notes.isNotBlank()) {
                     item(key = "notes") {
-                        EvoCard(contentPadding = PaddingValues(16.dp)) {
+                        EvoCard(contentPadding = PaddingValues(Spacing.lg)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.AutoMirrored.Rounded.Notes, null, tint = MaterialTheme.colorScheme.secondary)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Notes", style = MaterialTheme.typography.titleMedium)
+                                IconBadge(Icons.AutoMirrored.Rounded.Notes, tint = MaterialTheme.colorScheme.secondary, size = 36.dp)
+                                Spacer(Modifier.width(Spacing.md))
+                                Text("Notes", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                             }
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(Spacing.md))
                             Text(execution.notes, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
@@ -185,7 +198,10 @@ fun HistoryDetailScreen(
 
     if (showCompare && execution != null) {
         ModalBottomSheet(onDismissRequest = { showCompare = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-            Text("Comparer avec…", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp))
+            Column(Modifier.padding(horizontal = Spacing.xxl)) {
+                Eyebrow("${state.candidates.size} séance(s) disponible(s)", color = MaterialTheme.colorScheme.primary)
+                Text("Comparer avec…", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            }
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.navigationBarsPadding(),
@@ -211,36 +227,51 @@ fun HistoryDetailScreen(
 }
 
 @Composable
-private fun Header(execution: WorkoutExecution) {
+private fun Header(execution: WorkoutExecution, unit: WeightUnit) {
     GradientCard(Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Eyebrow(Formatters.fullDate(execution.startedAt), color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.weight(1f))
             GoalBadge(execution.trainingGoal)
             if (execution.isDemo) DemoBadge()
         }
-        Spacer(Modifier.height(10.dp))
-        Text(execution.sessionName, style = MaterialTheme.typography.headlineMedium)
+        Spacer(Modifier.height(Spacing.md))
+        Text(execution.sessionName, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
         Text(
-            Formatters.fullDate(execution.startedAt) + " · " + Formatters.time(execution.startedAt) +
-                (execution.endedAt?.let { " – " + Formatters.time(it) } ?: ""),
-            style = MaterialTheme.typography.bodyMedium,
+            Formatters.time(execution.startedAt) + (execution.endedAt?.let { " – " + Formatters.time(it) } ?: ""),
+            style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(Spacing.lg))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+            HeroFigure(Formatters.duration(execution.durationMs), "durée", Modifier.weight(1f))
+            HeroFigure(Formatters.volume(TrainingMath.workoutVolumeKg(execution), unit), "volume", Modifier.weight(1f))
+            HeroFigure("${TrainingMath.completedSets(execution)}", "séries", Modifier.weight(1f))
+        }
         execution.locationName?.let {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.md))
             Pill(it, icon = Icons.Rounded.Place)
         }
     }
 }
 
 @Composable
+private fun HeroFigure(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        Text(value, style = MaterialTheme.typography.headlineSmall.merge(TabularNumbers), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Eyebrow(label)
+    }
+}
+
+@Composable
 private fun Totals(execution: WorkoutExecution, unit: WeightUnit) {
     val exercisesDone = execution.exercises.count { exercise -> exercise.sets.any { it.isCompleted } }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             StatTile("Durée", Formatters.duration(execution.durationMs), Modifier.weight(1f), icon = Icons.Rounded.Schedule)
             StatTile("Volume", Formatters.volume(TrainingMath.workoutVolumeKg(execution), unit), Modifier.weight(1f), icon = Icons.Rounded.FitnessCenter, accent = MaterialTheme.colorScheme.secondary)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             StatTile("Séries", "${TrainingMath.completedSets(execution)}", Modifier.weight(1f), icon = Icons.Rounded.Layers, accent = MaterialTheme.colorScheme.tertiary, supporting = "$exercisesDone exercices")
             StatTile("Répétitions", "${TrainingMath.completedRepetitions(execution)}", Modifier.weight(1f), icon = Icons.Rounded.Repeat, accent = GymPulseTheme.extendedColors.chart[3])
         }
@@ -248,14 +279,15 @@ private fun Totals(execution: WorkoutExecution, unit: WeightUnit) {
 }
 
 @Composable
-private fun ExerciseCard(exercise: ExecutedExercise, unit: WeightUnit, ranks: Map<Int, Int>, onOpen: (() -> Unit)?) {
+private fun ExerciseCard(position: Int, exercise: ExecutedExercise, unit: WeightUnit, ranks: Map<Int, Int>, onOpen: (() -> Unit)?) {
     val success = GymPulseTheme.extendedColors.success
-    EvoCard(onClick = onOpen, contentPadding = PaddingValues(16.dp)) {
+    EvoCard(onClick = onOpen, contentPadding = PaddingValues(Spacing.lg)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ExerciseImage(exercise.imageUri, size = 44.dp, shape = RoundedCornerShape(14.dp))
-            Spacer(Modifier.width(12.dp))
+            ExerciseImage(exercise.imageUri, size = 52.dp, shape = RoundedCornerShape(16.dp), contentDescription = exercise.name)
+            Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
-                Text(exercise.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Eyebrow("Exercice ${"${position + 1}".padStart(2, '0')}")
+                Text(exercise.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val volume = TrainingMath.exerciseVolumeKg(exercise)
                 Text(
                     "${exercise.completedSets.size}/${exercise.sets.size} séries" + if (volume > 0) " · ${Formatters.volume(volume, unit)}" else "",
@@ -265,7 +297,9 @@ private fun ExerciseCard(exercise: ExecutedExercise, unit: WeightUnit, ranks: Ma
             }
             if (onOpen != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(Spacing.md))
+        HorizontalDivider(color = GymPulseTheme.extendedColors.hairline)
+        Spacer(Modifier.height(Spacing.sm))
         exercise.sets.forEachIndexed { index, set ->
             val skipped = set.status == SetStatus.SKIPPED
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -287,9 +321,14 @@ private fun ExerciseCard(exercise: ExecutedExercise, unit: WeightUnit, ranks: Ma
                 )
                 if (!skipped) ranks[set.order]?.let {
                     Text(
-                        "n°$it  ",
-                        style = MaterialTheme.typography.labelMedium,
+                        "n°$it",
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = Spacing.sm)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
                 Text(

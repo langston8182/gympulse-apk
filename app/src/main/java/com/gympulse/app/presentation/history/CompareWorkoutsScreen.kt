@@ -1,6 +1,18 @@
 package com.gympulse.app.presentation.history
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import com.gympulse.app.core.designsystem.components.Eyebrow
+import com.gympulse.app.core.designsystem.components.GradientCard
+import com.gympulse.app.core.designsystem.theme.Spacing
+import com.gympulse.app.core.designsystem.theme.TabularNumbers
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -100,17 +112,33 @@ fun CompareWorkoutsScreen(onBack: () -> Unit, viewModel: CompareWorkoutsViewMode
                 val comparisons = remember(first, second) { compareExercises(first, second) }
                 LazyColumn(
                     modifier = Modifier.padding(padding).fillMaxSize(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(start = Spacing.gutter, end = Spacing.gutter, top = Spacing.xs, bottom = Spacing.xxxl),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.lg),
                 ) {
                     item(key = "header") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            WorkoutHeader("Avant", first, Modifier.weight(1f))
-                            WorkoutHeader("Après", second, Modifier.weight(1f))
+                        GradientCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(Spacing.xl)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                WorkoutHeader("Avant", first, Modifier.weight(1f))
+                                Box(
+                                    Modifier
+                                        .padding(horizontal = Spacing.sm)
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.inverseSurface),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "VS",
+                                        style = MaterialTheme.typography.titleMedium.copy(fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black),
+                                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    )
+                                }
+                                WorkoutHeader("Après", second, Modifier.weight(1f), alignEnd = true)
+                            }
                         }
                     }
                     item(key = "totals") { TotalsCard(first, second, unit) }
-                    item(key = "exercises-header") { SectionHeader("Par exercice") }
+                    item(key = "exercises-header") { SectionHeader("Par exercice", subtitle = "${comparisons.size} exercice(s) comparé(s)") }
                     items(comparisons, key = { it.name }) { comparison -> ExerciseComparisonCard(comparison, unit) }
                 }
             }
@@ -119,19 +147,39 @@ fun CompareWorkoutsScreen(onBack: () -> Unit, viewModel: CompareWorkoutsViewMode
 }
 
 @Composable
-private fun WorkoutHeader(label: String, execution: WorkoutExecution, modifier: Modifier) {
-    EvoCard(modifier = modifier, contentPadding = PaddingValues(14.dp)) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        Text(execution.sessionName, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun WorkoutHeader(label: String, execution: WorkoutExecution, modifier: Modifier, alignEnd: Boolean = false) {
+    Column(
+        modifier.semantics(mergeDescendants = true) {},
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+    ) {
+        Eyebrow(label, color = if (alignEnd) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            execution.sessionName,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+        )
         Text(Formatters.dayMonthYear(execution.startedAt), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
+private fun ColumnLabels() {
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.sm, bottom = Spacing.xs)) {
+        Spacer(Modifier.weight(1f))
+        Eyebrow("Avant", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Eyebrow("Après", modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(64.dp))
+    }
+}
+
+@Composable
 private fun TotalsCard(first: WorkoutExecution, second: WorkoutExecution, unit: WeightUnit) {
-    EvoCard(contentPadding = PaddingValues(16.dp)) {
-        Text("Totaux", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
+    EvoCard(contentPadding = PaddingValues(Spacing.lg)) {
+        Text("Totaux", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        ColumnLabels()
         DeltaRow("Durée", first.durationMs.toDouble(), second.durationMs.toDouble(), higherIsBetter = null) { Formatters.duration(it.toLong()) }
         DeltaRow("Volume", TrainingMath.workoutVolumeKg(first), TrainingMath.workoutVolumeKg(second)) { Formatters.volume(it, unit) }
         DeltaRow("Séries", TrainingMath.completedSets(first).toDouble(), TrainingMath.completedSets(second).toDouble()) { it.toInt().toString() }
@@ -155,42 +203,39 @@ private fun DeltaRow(
         kotlin.math.abs(delta) > 0.005 -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    HorizontalDivider(color = GymPulseTheme.extendedColors.hairline)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = Spacing.sm).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(before?.let(format) ?: "—", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-        Text(after?.let(format) ?: "—", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-        Text(
-            delta?.let { Formatters.percentChange(it) } ?: "",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (delta == null) Color.Unspecified else color,
-            modifier = Modifier.width(60.dp),
-            textAlign = TextAlign.End,
-        )
+        Text(before?.let(format) ?: "—", style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), modifier = Modifier.weight(1f))
+        Text(after?.let(format) ?: "—", style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers), fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterEnd) {
+            if (delta != null) {
+                Text(
+                    Formatters.percentChange(delta),
+                    style = MaterialTheme.typography.labelMedium.merge(TabularNumbers),
+                    color = color,
+                    maxLines = 1,
+                    modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.14f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun ExerciseComparisonCard(comparison: ExerciseComparison, unit: WeightUnit) {
-    EvoCard(contentPadding = PaddingValues(16.dp)) {
-        Text(comparison.name, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Avant", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(comparison.before?.let { SetFormat.performedSummary(it.sets, it.type, unit) } ?: "Non réalisé", style = MaterialTheme.typography.bodyMedium)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Après", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    comparison.after?.let { SetFormat.performedSummary(it.sets, it.type, unit) } ?: "Non réalisé",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+    EvoCard(contentPadding = PaddingValues(Spacing.lg)) {
+        Text(comparison.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(Spacing.md))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            PerformanceBlock("Avant", comparison.before?.let { SetFormat.performedSummary(it.sets, it.type, unit) }, emphasized = false, modifier = Modifier.weight(1f))
+            PerformanceBlock("Après", comparison.after?.let { SetFormat.performedSummary(it.sets, it.type, unit) }, emphasized = true, modifier = Modifier.weight(1f))
         }
         if (comparison.before != null && comparison.after != null) {
-            Spacer(Modifier.height(8.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ColumnLabels()
             if (comparison.type == ExerciseType.DURATION) {
                 DeltaRow("Meilleure durée", comparison.before.bestDurationSeconds?.toDouble(), comparison.after.bestDurationSeconds?.toDouble()) { Formatters.seconds(it.toInt()) }
             } else {
@@ -199,8 +244,15 @@ private fun ExerciseComparisonCard(comparison: ExerciseComparison, unit: WeightU
                 DeltaRow("Volume", comparison.before.volumeKg, comparison.after.volumeKg) { Formatters.volume(it, unit) }
             }
             if (comparison.heavierButFewerReps) {
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.height(Spacing.sm))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(GymPulseTheme.extendedColors.warning.copy(alpha = 0.12f))
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Icons.Rounded.Info, null, Modifier.size(16.dp), tint = GymPulseTheme.extendedColors.warning)
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -211,5 +263,25 @@ private fun ExerciseComparisonCard(comparison: ExerciseComparison, unit: WeightU
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PerformanceBlock(label: String, summary: String?, emphasized: Boolean, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (emphasized) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(Spacing.md)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Eyebrow(label, color = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(Spacing.xs))
+        Text(
+            summary ?: "Non réalisé",
+            style = MaterialTheme.typography.bodyMedium.merge(TabularNumbers),
+            fontWeight = if (emphasized && summary != null) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (summary == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
